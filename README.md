@@ -1,4 +1,5 @@
 # ai-job-backend
+[![CI](https://github.com/HuynhHHuy/ai-job-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/HuynhHHuy/ai-job-backend/actions/workflows/ci.yml)
 
 Backend của **AI Job Platform**: nền tảng tuyển dụng có AI giúp parse CV, chấm điểm CV so với JD, tìm việc theo ngữ nghĩa và gợi ý sửa CV.
 
