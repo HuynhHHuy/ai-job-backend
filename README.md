@@ -17,7 +17,7 @@ Repo này chứa toàn bộ logic nghiệp vụ. Frontend ([ai-job-frontend](htt
 
 ```
 [Next.js web] --REST/JSON--> [API] --Prisma--> [PostgreSQL + pgvector]
-                               |  \--> [S3/MinIO: file CV]
+                               |  \--> [S3/RustFS: file CV]
                                |--enqueue--> [Redis/BullMQ] --> [Worker] --> [LLM API]
                                                                     \--> email
 ```
@@ -32,7 +32,7 @@ Repo này chứa toàn bộ logic nghiệp vụ. Frontend ([ai-job-frontend](htt
 Yêu cầu: Node 22+, pnpm, Docker.
 
 ```bash
-# 1. Bật Postgres, Redis, MinIO (repo ai-job-infra)
+# 1. Bật Postgres, Redis, RustFS (repo ai-job-infra)
 git clone https://github.com/HuynhHHuy/ai-job-infra.git
 cd ai-job-infra && cp .env.example .env && docker compose up -d
 
