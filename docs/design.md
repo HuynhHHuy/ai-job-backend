@@ -28,7 +28,7 @@ Project portfolio để ứng tuyển **Backend Developer (Fresher)**. Project p
 
 ## 3. Ràng buộc
 - Stack: NestJS + TypeScript, Next.js (chỉ làm frontend), PostgreSQL + Prisma + pgvector, Redis + BullMQ, Vitest + Supertest, Docker Compose, GitHub Actions. Package manager: pnpm.
-- Thời gian (giả định, có thể chỉnh): khoảng 18 giờ mỗi tuần, tổng 11 tuần (1 tuần phân tích nghiệp vụ, Sprint 0 và Sprint 1–9), không nghỉ Tết (plan.md mục 1.1).
+- Thời gian (giả định, có thể chỉnh): khoảng 18 giờ mỗi tuần, tổng 11 tuần (1 tuần phân tích nghiệp vụ, Sprint 0 và Sprint 1–9).
 - Làm một mình. Chi phí AI thấp: ưu tiên provider có free tier (Gemini), và thiết kế để đổi provider được.
 - Deploy chi phí thấp (≤ 150.000 đ/tháng, NFR-17): web lên Vercel; api, worker, Redis trên một VPS nhỏ bằng Docker Compose + Caddy; Postgres managed (Neon hoặc Supabase); file trên Cloudflare R2; email qua Resend. Có tên miền riêng: `app.<domain>` cho web, `api.<domain>` cho API (architecture.md mục 9).
 
