@@ -27,8 +27,6 @@ Ngày: 2026-12-07 · Phiên bản: 0.5 (chốt nơi lưu docs, hạ tầng VPS +
 | S9 | 15/02 – 21/02 | Test, hiệu năng, tài liệu, kịch bản demo | **M4:** sẵn sàng đưa vào CV xin việc |
 
 > Bản 0.4 thêm **S9** vì các quyết định BA-07 thêm khoảng 16 giờ việc (requirements.md mục 8), vượt năng lực 9 sprint. **Đã chốt ngày 07/12/2026:** thêm S9, M4 lùi sang 21/02, không cắt phần Should. Thứ tự cắt ở mục 4 chỉ dùng khi trễ tiến độ.
->
-> **S7 và S8 trùng Tết Nguyên đán 2027** (29 Tết là 05/02, mùng 1 là 06/02). **Đã chốt 07/12/2026:** không chèn tuần nghỉ, giữ lịch. Nếu Tết làm hụt giờ thì dời task cuối sprint sang sprint sau theo mục 5, không lùi M4.
 
 Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requirements 0.1, architecture, ERD). Kết quả BA có thể làm thay đổi các tài liệu đó; task BA-08 cập nhật lại cho khớp.
 
@@ -77,7 +75,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S0-01 | ~~Chuyển tài liệu chung và backend vào `ai-job-backend/docs`, tạo `docs/` cho frontend và infra, sửa link chéo, README các repo link sang~~ **Xong 07/12** | DOC | design.md mục 7 | 0.5 | |
 | S0-02 | ~~Viết `api-spec.md`: danh sách endpoint, request/response, mã lỗi~~ **Xong 07/12** ([api-spec.md](api-spec.md) bản 0.2: 54 endpoint) | DOC | Mục 6 architecture | 3 | |
 | S0-03 | ~~Viết các file ADR từ bảng ADR (architecture.md mục 10) vào `docs/adr/` của repo tương ứng~~ **Xong 08/12** | DOC | | 1.5 | S0-01 |
-| S0-04 | Viết `test-plan.md` | DOC | NFR-13 | 1.5 | |
+| S0-04 | ~~Viết `test-plan.md`~~ **Xong 08/12** | DOC | NFR-13 | 1.5 | |
 | S0-05 | GitHub Project (board Backlog/Todo/Doing/Review/Done), label, mẫu issue và PR | INF | | 1.5 | |
 | S0-06 | Thêm bước quét secret (gitleaks) vào CI cả 3 repo; bật Dependabot | BE FE INF | NFR-08 | 1 | |
 | S0-07 | Khung backend: module `config` (validate env bằng Zod), logger pino + `requestId`, tiền tố `/api/v1`, exception filter + định dạng lỗi chung; thử sinh Swagger từ schema Zod (chọn `@nestjs/swagger` + Standard Schema hoặc `nestjs-zod`) | BE | NFR-12, NFR-15 | 4 | |
@@ -274,7 +272,6 @@ Không bao giờ cắt: test cho story Must, CI, cơ chế queue/retry cho AI. �
 | Chi phí VPS và tên miền vượt NFR-17 | Báo giá ở S1-10 > 150.000 đ/tháng | VPS 1 GB với `RUN_WORKER_IN_API=true`; tên miền `.id.vn` |
 | Tự dựng VPS lần đầu tốn thời gian hơn dự kiến | S1-10 > 4 giờ | Làm theo `ai-job-infra/docs/deploy.md`; dời CD tự động sang S2 |
 | Quota free tier của Gemini không đủ | Lỗi `429` thường xuyên khi test | Dùng `FakeAiProvider` khi phát triển; chỉ dùng LLM thật để kiểm tra cuối |
-| Tết trùng S7, S8 (không nghỉ) | Hụt giờ trong tuần 01/02 – 14/02 | Làm trước phần dễ dời của S7, S8 khi S5, S6 dư giờ; nếu vẫn thiếu, cắt theo mục 4 thay vì lùi M4 |
 | Phạm vi tăng sau BA (thêm ~16 giờ) | Thêm story hoặc AC mới sau requirements 1.0 | Mọi thay đổi sau M0 phải đi kèm việc cắt bớt cùng số giờ; không thêm sprint lần nữa |
 | Giai đoạn BA kéo dài vì phân tích quá chi tiết | Hết tuần BA vẫn chưa có wireframe | Giữ wireframe ở mức phác thảo; không làm đặc tả cho mọi use case, chỉ 3 use case chính |
 | Ốm, bận học | Hai sprint liền trễ | Áp dụng thứ tự cắt bỏ ở mục 4; dời mốc M4 thay vì bỏ test |

@@ -793,5 +793,4 @@ Ngày 2026-12-07. Danh sách quyết định đầy đủ nằm ở **requiremen
 - **erd.md, architecture.md** lên bản 0.3; **wireframes** lên bản 0.2 (thêm W17 cho link chia sẻ, bỏ mọi ghi chú "chỉ khi được duyệt").
 - **plan.md** lên bản 0.4: 16 giờ việc mới được chia vào S2, S4 → S8. Tổng ~190 giờ vượt năng lực 10 tuần nên thêm **S9** (15/02 – 21/02/2027), M4 lùi 1 tuần sang 21/02 (đã chốt 07/12/2026, giữ nguyên phạm vi).
 - **requirements.md** lên **1.0** (mốc M0): rà theo checklist ở mục 9, thêm AC cho APP-03 và NOTI-02; thay đổi sau đó phải ghi vào bảng quản lý thay đổi.
-- Lịch Tết: không chèn tuần nghỉ, giữ M4 ở 21/02 (plan.md mục 1.1).
 - Giả định A1–A5 (mục 1.7) được kiểm chứng bằng phỏng vấn 1 HR và 2–3 sinh viên ở task S0-11 (chốt 07/12/2026); kết quả ghi vào mục 1.7.
