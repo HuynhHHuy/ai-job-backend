@@ -1,6 +1,6 @@
 # API Spec: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.2 (chốt 12 câu hỏi mở: OQ-01, 04, 07, 10, 12, 14, 15, 16, 18, 22, 23) · Trạng thái: chờ duyệt · Liên quan: [requirements.md](requirements.md), [architecture.md](architecture.md), [erd.md](erd.md), [business-analysis.md](business-analysis.md), [wireframes/README.md](wireframes/README.md), [plan.md](plan.md)
+Ngày: 2026-12-07 · Phiên bản: 0.2 (chốt 11 câu hỏi mở: OQ-01, 04, 07, 10, 12, 14, 15, 16, 18, 22, 23) · Trạng thái: chờ duyệt · Liên quan: [requirements.md](requirements.md), [architecture.md](architecture.md), [erd.md](erd.md), [business-analysis.md](business-analysis.md), [wireframes/README.md](wireframes/README.md), [plan.md](plan.md)
 
 Tài liệu này là **hợp đồng API** để viết endpoint từ S1 và để frontend sinh client (orval, ADR-014). Đây là bản thiết kế: khi code xong, Swagger (`/api/docs`, file `openapi.json`) là nguồn chính xác; chỗ nào code khác tài liệu này thì sửa tài liệu trong cùng PR.
 
@@ -1034,7 +1034,7 @@ Endpoint không gắn story: `GET /health`, `GET /health/ready` (kỹ thuật, N
 
 ## 5. Câu hỏi mở và quyết định tạm
 
-Mỗi mục ghi: nguồn, chỗ chưa rõ hoặc mâu thuẫn, phương án tạm đã dùng trong tài liệu này, và việc cần làm nếu duyệt. Không tài liệu nguồn nào được sửa ở S0-02; các cập nhật ghi ở cột cuối làm sau khi duyệt.
+Mỗi mục ghi: nguồn, chỗ chưa rõ hoặc mâu thuẫn, phương án tạm đã dùng trong tài liệu này, và việc cần làm nếu duyệt. Các mục đã chốt (mục 5.0) đã cập nhật tài liệu nguồn; các mục còn tạm cập nhật tài liệu nguồn sau khi duyệt.
 
 ### 5.0. Đã chốt (2026-12-07)
 
@@ -1075,8 +1075,8 @@ Các tài liệu nguồn ở cột cuối đã được cập nhật cùng ngày
 |---|---|---|---|
 | OQ-04 ✔ | Access token của người bị khoá: ADMIN-01 AC1 chỉ thu hồi refresh token; JWT stateless còn hiệu lực tới 15 phút | Chấp nhận cửa sổ ≤ 15 phút, guard không tra DB mỗi request (giữ kiến trúc stateless của architecture 5.4). Nếu cần chặn ngay: guard kiểm tra `status` (thêm một truy vấn theo khoá chính mỗi request) | Ghi vào ADMIN-01 hoặc architecture 7 |
 | OQ-05 | Architecture 5.4 chỉ nói từ chối khi `Origin` "không nằm trong danh sách"; không nói khi **thiếu** `Origin` | Thiếu `Origin` cũng từ chối (`403 ORIGIN_NOT_ALLOWED`). Trình duyệt luôn gửi `Origin` với `POST` cross-origin. Hệ quả: gọi `/auth/refresh`, `/auth/logout` bằng curl hoặc Swagger UI (origin `api.<domain>`) bị chặn — đăng nhập qua Swagger vẫn được vì dùng access token trong body | architecture 5.4 |
-| OQ-07 ✔ | Định dạng lỗi (architecture 6) không có chỗ cho dữ liệu máy đọc ngoài `details`, trong khi APP-03 AC2 cần "trả kèm trạng thái hiện tại" | **Đã chốt:** thêm field tuỳ chọn `meta` vào định dạng lỗi; `INVALID_STATUS_TRANSITION` trả `meta.currentStatus` (1.5). (Phương án đã bỏ: đặt vào `details`, lệch nghĩa vì `details` dành cho lỗi theo trường) | Nếu chọn `meta`: architecture 6 và mục 1.5 |
-| OQ-12 ✔ | APP-05 AC3 đặt việc tự chuyển `REVIEWING` vào hành động "mở chi tiết", tức một `GET` có ghi dữ liệu. Rủi ro: TanStack Query prefetch đơn kế tiếp cho nút Trước / Sau, hoặc refetch khi focus, sẽ đánh dấu đơn chưa thực sự được xem | **Đã chốt:** `GET /applications/:id` chỉ đọc; thêm `POST /applications/:id/open`, frontend gọi khi W13 hiển thị đơn. Không thêm tính năng, chỉ tách hành động ghi khỏi `GET` | Nếu đổi: mục 3.7 và ADR-014 (quy ước orval) |
+| OQ-07 ✔ | Định dạng lỗi (architecture 6) không có chỗ cho dữ liệu máy đọc ngoài `details`, trong khi APP-03 AC2 cần "trả kèm trạng thái hiện tại" | **Đã chốt:** thêm field tuỳ chọn `meta` vào định dạng lỗi; `INVALID_STATUS_TRANSITION` trả `meta.currentStatus` (1.5). (Phương án đã bỏ: đặt vào `details`, lệch nghĩa vì `details` dành cho lỗi theo trường) | Đã cập nhật architecture 6 (bản 0.5) |
+| OQ-12 ✔ | APP-05 AC3 đặt việc tự chuyển `REVIEWING` vào hành động "mở chi tiết", tức một `GET` có ghi dữ liệu. Rủi ro: TanStack Query prefetch đơn kế tiếp cho nút Trước / Sau, hoặc refetch khi focus, sẽ đánh dấu đơn chưa thực sự được xem | **Đã chốt:** `GET /applications/:id` chỉ đọc; thêm `POST /applications/:id/open`, frontend gọi khi W13 hiển thị đơn. Không thêm tính năng, chỉ tách hành động ghi khỏi `GET` | Không (đã phản ánh ở mục 3.7) |
 | OQ-13 | APP-05 AC5 (nút Trước / Sau) và Q8 ghi "không cần API mới, dùng thứ tự của W12"; nhưng danh sách phân trang tối đa 100/trang | Frontend giữ danh sách và bộ lọc hiện tại, đơn ở ranh giới trang thì tải trang kế tiếp. API chỉ cam kết **thứ tự ổn định** (điểm, rồi `createdAt`, rồi `id`) | Không |
 | OQ-14 ✔ | W13 hiện "Chấm lại" khi "tin đã sửa sau lần chấm", nhưng erd.md không lưu đơn được chấm theo nội dung tin nào; `jobs.updated_at` đổi cả khi chỉ đổi trạng thái | Thêm `jobContentHash` (hash cùng nội dung dùng cho `embedding_hash`) vào `match_result` khi chấm; `match.isStale = jobContentHash ≠ hash hiện tại`. Đơn chưa có trường này coi là không lỗi thời | erd.md `match_result` |
 | OQ-15 ✔ | AI-01 AC2/AC4 cần phân biệt "PDF ảnh scan" (không parse lại) với lỗi khác, nhưng erd.md chỉ có `ai_error text` | **Đã chốt:** thêm cột `ai_error_code` lưu mã (mục 2.2) cho `cvs`, `applications`, `cv_suggestions`; `ai_error` giữ câu tiếng Việt. API dùng mã để tính `canReparse` | Ghi chú cột `ai_error` ở erd.md |
