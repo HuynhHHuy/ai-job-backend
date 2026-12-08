@@ -1,6 +1,6 @@
 # ERD: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.3 (BA-08: kỹ năng bắt buộc / cộng điểm, điểm thành phần, bảng `shortlist_shares`) · Trạng thái: chờ duyệt · Liên quan: [requirements.md](requirements.md), [architecture.md](architecture.md)
+Ngày: 2026-12-07 · Phiên bản: 0.4 (khớp api-spec.md mục 5.0: cột `ai_error_code`, `match_result.jobContentHash`, thu hồi refresh token theo user, `deadline` ≥ hôm nay) · Trạng thái: chờ duyệt · Liên quan: [requirements.md](requirements.md), [architecture.md](architecture.md)
 
 CSDL: PostgreSQL 17 + extension `vector` (pgvector) và `pg_trgm`. Schema quản lý bằng Prisma migration; cột `vector` và index HNSW tạo bằng SQL thô trong migration.
 
@@ -98,6 +98,7 @@ erDiagram
         text embedding_model
         ai_status ai_status
         text ai_error
+        text ai_error_code
         timestamptz ai_updated_at
         bool is_default
         timestamptz hidden_at
@@ -115,6 +116,7 @@ erDiagram
         jsonb match_result
         ai_status ai_status
         text ai_error
+        text ai_error_code
         timestamptz ai_updated_at
         timestamptz created_at
         timestamptz updated_at
@@ -135,6 +137,7 @@ erDiagram
         ai_status ai_status
         jsonb result
         text ai_error
+        text ai_error_code
         timestamptz created_at
         timestamptz updated_at
     }
@@ -203,6 +206,8 @@ erDiagram
 
 Quy ước chung: khoá chính `uuid` (UUID v7, sinh ở ứng dụng để có thứ tự theo thời gian); thời gian kiểu `timestamptz` (UTC); tên bảng và cột `snake_case` (Prisma dùng `@@map`/`@map`).
 
+Cột lỗi AI ở `cvs`, `applications`, `cv_suggestions`: khi `ai_status = FAILED`, `ai_error_code` lưu mã máy đọc được (`AI_CV_NO_TEXT`, `AI_FAILED`, `AI_CV_NOT_PARSED`, danh mục ở [api-spec.md](api-spec.md) mục 2.2), `ai_error` lưu câu tiếng Việt hiển thị cho người dùng. Cả hai về null khi chạy lại. Mã dùng để phân biệt PDF không có chữ (không parse lại được) với lỗi khác (AI-01 AC2, AC4).
+
 ### users
 | Cột | Ràng buộc | Ghi chú |
 |---|---|---|
@@ -217,7 +222,7 @@ Quy ước chung: khoá chính `uuid` (UUID v7, sinh ở ứng dụng để có 
 Lưu **hash SHA-256** của refresh token, không lưu token gốc.
 | Cột | Ghi chú |
 |---|---|
-| `family_id` | Mọi token sinh ra từ một lần đăng nhập chung một family. Token đã bị thay mà bị dùng lại → thu hồi cả family (AUTH-03 AC2) |
+| `family_id` | Mọi token sinh ra từ một lần đăng nhập chung một family, dùng để truy vết rotation. Token đã bị thay mà bị dùng lại → thu hồi **mọi** refresh token của user, không chỉ family đó (AUTH-03 AC2) |
 | `revoked_at` | Khác null là đã thu hồi (đăng xuất, đổi mật khẩu, khoá tài khoản) |
 | `replaced_by_id` | Token mới thay thế khi rotation |
 
@@ -234,7 +239,7 @@ Index: `(user_id)`, `(family_id)`. Bản ghi hết hạn quá 30 ngày được 
 | `required_skills` | `text[]`, not null, 1–15 phần tử | Kỹ năng bắt buộc (JOB-02 AC4). Chuẩn hoá chữ thường |
 | `nice_to_have_skills` | `text[]`, default `{}`, ≤ 15 phần tử | Kỹ năng cộng điểm. Không trùng với `required_skills` (kiểm tra ở service) |
 | `salary_min`, `salary_max` | null, `CHECK (salary_min <= salary_max)` | Đơn vị: `currency`, mặc định `VND` |
-| `deadline` | `date`, not null | Ngày theo giờ Việt Nam; tin nhận đơn tới hết ngày đó (JOB-03 AC4, BR-08). Kiểm tra "ở tương lai" ở service khi tạo/sửa |
+| `deadline` | `date`, not null | Ngày theo giờ Việt Nam; tin nhận đơn tới hết ngày đó (JOB-03 AC4, BR-08). Kiểm tra `deadline >= :today_vn` ở service khi tạo, sửa, đăng và mở lại tin |
 | `published_at` | | Ghi lần đầu chuyển `OPEN`; dùng sắp xếp "mới nhất". Mở lại tin (`CLOSED → OPEN`, JOB-03 AC5) không đổi giá trị này |
 | `hidden_at`, `hidden_reason` | | Admin gỡ tin (ADMIN-02) |
 | `deleted_at` | | Xoá mềm (JOB-03 AC3) |
@@ -284,9 +289,12 @@ Cấu trúc `match_result` (validate bằng schema Zod, có `prompt_version`):
   "missingRequiredSkills": [],
   "missingNiceToHaveSkills": ["docker"],
   "summary": "...",
-  "promptVersion": "match-v2"
+  "promptVersion": "match-v2",
+  "jobContentHash": "..."
 }
 ```
+
+`jobContentHash` là hash nội dung tin tại lúc chấm (cùng cách tính với `jobs.embedding_hash`). Khác hash hiện tại của tin → kết quả đã lỗi thời, API trả `match.isStale = true` để recruiter chấm lại (AI-02 AC3). Kết quả cũ không có trường này coi là không lỗi thời.
 
 Mức phù hợp hiển thị cho ứng viên (APP-02 AC2) **không lưu**, tính khi đọc từ `match_score`: Cao ≥ 75, Trung bình 50–74, Thấp < 50. Ứng viên chỉ nhận mức này và `missingRequiredSkills` + `missingNiceToHaveSkills`; API không trả các trường khác cho ứng viên.
 

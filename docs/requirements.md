@@ -1,6 +1,6 @@
 # Requirements: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: **1.1** · Trạng thái: **đã duyệt** (mốc M0, BA-08); thay đổi sau bản này theo mục 9 · Liên quan: [design.md](design.md), [architecture.md](architecture.md), [erd.md](erd.md), [plan.md](plan.md)
+Ngày: 2026-12-07 · Phiên bản: **1.2** · Trạng thái: **đã duyệt** (mốc M0, BA-08); thay đổi sau bản này theo mục 9 · Liên quan: [design.md](design.md), [architecture.md](architecture.md), [erd.md](erd.md), [plan.md](plan.md)
 
 ## 1. Giới thiệu
 
@@ -83,7 +83,7 @@ Là nhà tuyển dụng, tôi muốn tạo hồ sơ công ty (tên, mô tả, we
 **JOB-02 · Tạo tin tuyển dụng** · Must
 Là nhà tuyển dụng, tôi muốn tạo tin gồm tiêu đề, mô tả, yêu cầu, kỹ năng bắt buộc, kỹ năng cộng điểm, địa điểm, hình thức làm việc (onsite/hybrid/remote), cấp bậc, mức lương (tuỳ chọn), hạn nộp.
 - AC1: Tin mới ở trạng thái `DRAFT`; chỉ tin `OPEN` mới hiện với ứng viên.
-- AC2: Lương tối thiểu ≤ lương tối đa; hạn nộp phải ở tương lai.
+- AC2: Lương tối thiểu ≤ lương tối đa; hạn nộp từ hôm nay trở đi (theo giờ Việt Nam), kiểm tra khi tạo, sửa, đăng và mở lại tin.
 - AC3: Tiêu đề 5–150 ký tự; mô tả tối đa 10.000 ký tự.
 - AC4: Kỹ năng chia hai danh sách: **bắt buộc** (ít nhất 1, tối đa 15) và **cộng điểm** (tối đa 15); một kỹ năng không nằm ở cả hai. Chuẩn hoá chữ thường khi lưu. *(CR-01)*
 
@@ -350,3 +350,4 @@ Bản 1.0 được rà theo checklist sau:
 |---|---|---|---|---|
 | 2026-12-07 | 1.0 | Bản đầu tiên được duyệt | — | — |
 | 2026-12-07 | 1.1 | Làm rõ, không đổi phạm vi: hash mật khẩu thống nhất argon2id (AUTH-01 AC4, NFR-06); ghi rõ ngoại lệ embedding câu truy vấn ở quy tắc chung AI; NFR-10 thêm HTTPS và CORS `credentials`; NFR-17 tính cả VPS và tên miền; giả định email qua Resend và có tên miền riêng | 0 | — |
+| 2026-12-07 | 1.2 | Làm rõ, không đổi phạm vi (api-spec.md mục 5.0, OQ-10): JOB-02 AC2 ghi rõ hạn nộp ≥ hôm nay theo giờ Việt Nam thay cho "ở tương lai", vì tin nhận đơn tới hết ngày hạn nộp (BR-08) | 0 | — |

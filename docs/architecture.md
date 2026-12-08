@@ -1,6 +1,6 @@
 # Architecture: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.4 (chốt hạ tầng: VPS + Docker Compose, tên miền riêng, bỏ BFF, Resend, Prisma, outbox tự làm) · Trạng thái: chờ duyệt · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [erd.md](erd.md)
+Ngày: 2026-12-07 · Phiên bản: 0.5 (khớp api-spec.md mục 5.0: dùng lại refresh token thì thu hồi mọi phiên, field `meta` trong định dạng lỗi) · Trạng thái: chờ duyệt · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [erd.md](erd.md)
 
 Tài liệu mô tả hệ thống được ghép từ những thành phần nào, chúng nói chuyện với nhau ra sao, và các luồng quan trọng chạy thế nào. Mã yêu cầu (`AUTH-01`, `NFR-04`...) tham chiếu tới `requirements.md`.
 
@@ -258,7 +258,7 @@ sequenceDiagram
         A->>DB: Thu hồi token cũ, tạo token mới cùng family
         A-->>W: access token mới + Set-Cookie refresh mới
     else Token đã bị thay trước đó (dùng lại)
-        A->>DB: Thu hồi toàn bộ family
+        A->>DB: Thu hồi mọi refresh token của user (AUTH-03 AC2)
         A-->>W: 401 + xoá cookie
     end
 ```
@@ -292,12 +292,15 @@ sequenceDiagram
   "code": "JOB_NOT_OPEN",
   "message": "Tin tuyển dụng không còn nhận hồ sơ",
   "details": [{ "field": "deadline", "message": "..." }],
-  "requestId": "01J..."
+  "requestId": "01J...",
+  "meta": { "currentStatus": "CLOSED" }
 }
 ```
 
+- `details` chỉ dùng cho lỗi theo từng trường. `meta` là field tuỳ chọn mang dữ liệu máy đọc được của riêng một mã lỗi, ví dụ `INVALID_STATUS_TRANSITION` trả `meta.currentStatus` (danh mục mã lỗi ở [api-spec.md](api-spec.md) mục 2).
+
 - Mã trạng thái: `400` input sai, `401` chưa xác thực, `403` sai vai trò hoặc tài khoản bị khoá, `404` không có hoặc không có quyền xem, `409` trùng, `413` file quá lớn, `422` vi phạm quy tắc nghiệp vụ, `429` vượt giới hạn.
-- Danh sách endpoint chi tiết nằm ở `api-spec.md` (Sprint 0, việc tiếp theo).
+- Danh sách endpoint chi tiết nằm ở [api-spec.md](api-spec.md).
 
 ## 7. Các vấn đề xuyên suốt
 
