@@ -75,7 +75,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S0-01 | ~~Chuyển tài liệu chung và backend vào `ai-job-backend/docs`, tạo `docs/` cho frontend và infra, sửa link chéo, README các repo link sang~~ **Xong 07/12** | DOC | design.md mục 7 | 0.5 | |
 | S0-02 | ~~Viết `api-spec.md`: danh sách endpoint, request/response, mã lỗi~~ **Xong 07/12** ([api-spec.md](api-spec.md) bản 0.2: 54 endpoint) | DOC | Mục 6 architecture | 3 | |
 | S0-03 | ~~Viết các file ADR từ bảng ADR (architecture.md mục 10) vào `docs/adr/` của repo tương ứng~~ **Xong 08/12** | DOC | | 1.5 | S0-01 |
-| S0-04 | Viết `test-plan.md` | DOC | NFR-13 | 1.5 | |
+| S0-04 | ~~Viết `test-plan.md`~~ **Xong 08/12** | DOC | NFR-13 | 1.5 | |
 | S0-05 | GitHub Project (board Backlog/Todo/Doing/Review/Done), label, mẫu issue và PR | INF | | 1.5 | |
 | S0-06 | Thêm bước quét secret (gitleaks) vào CI cả 3 repo; bật Dependabot | BE FE INF | NFR-08 | 1 | |
 | S0-07 | Khung backend: module `config` (validate env bằng Zod), logger pino + `requestId`, tiền tố `/api/v1`, exception filter + định dạng lỗi chung; thử sinh Swagger từ schema Zod (chọn `@nestjs/swagger` + Standard Schema hoặc `nestjs-zod`) | BE | NFR-12, NFR-15 | 4 | |
