@@ -74,7 +74,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
-| S0-01 | ~~Chuyển tài liệu chung và backend vào `ai-job-backend/docs`, tạo `docs/` cho frontend và infra, sửa link chéo, README các repo link sang~~ **Xong 07/12** (còn commit và push) | DOC | design.md mục 7 | 0.5 | |
+| S0-01 | ~~Chuyển tài liệu chung và backend vào `ai-job-backend/docs`, tạo `docs/` cho frontend và infra, sửa link chéo, README các repo link sang~~ **Xong 07/12** | DOC | design.md mục 7 | 0.5 | |
 | S0-02 | ~~Viết `api-spec.md`: danh sách endpoint, request/response, mã lỗi~~ **Xong 07/12** ([api-spec.md](api-spec.md) bản 0.2: 54 endpoint) | DOC | Mục 6 architecture | 3 | |
 | S0-03 | Viết các file ADR từ bảng ADR (architecture.md mục 10) vào `docs/adr/` của repo tương ứng | DOC | | 1.5 | S0-01 |
 | S0-04 | Viết `test-plan.md` | DOC | NFR-13 | 1.5 | |
@@ -98,7 +98,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S1-03 | Đăng ký (hash argon2, chặn tự đăng ký ADMIN) | BE | AUTH-01 | 2 | S1-01 |
 | S1-04 | Đăng nhập + phát access/refresh token | BE | AUTH-02 | 2 | S1-03 |
 | S1-05 | Rate limit đăng nhập: bộ đếm Redis cho lần sai (5 lần/15 phút theo IP + email, xoá khi đăng nhập đúng) | BE | AUTH-02 AC4, NFR-09 | 1.5 | S1-04 |
-| S1-06 | Refresh token rotation theo family, phát hiện dùng lại | BE | AUTH-03 | 3 | S1-04 |
+| S1-06 | Refresh token rotation theo family; phát hiện dùng lại thì thu hồi mọi refresh token của user (api-spec OQ-01) | BE | AUTH-03 | 3 | S1-04 |
 | S1-07 | Đăng xuất | BE | AUTH-04 | 0.5 | S1-06 |
 | S1-08 | Guard JWT global + `@Public()`, guard `@Roles()`, `GET /me` | BE | AUTH-05 | 2 | S1-04 |
 | S1-09 | Dockerfile nhiều tầng cho backend (một image, chạy được API hoặc worker) | BE | | 1.5 | |
