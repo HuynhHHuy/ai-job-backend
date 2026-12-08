@@ -1,0 +1,44 @@
+name: Lỗi
+description: Hành vi sai so với tài liệu (requirements, api-spec) hoặc lỗi khi chạy
+title: "fix: "
+labels: ["fix"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Mô tả lỗi
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Gọi POST /api/v1/...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Kết quả mong đợi
+      description: Ghi mã story/AC hoặc mục api-spec nếu có
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Kết quả thực tế
+      description: Mã lỗi, `requestId`, log liên quan
+    validations:
+      required: true
+  - type: dropdown
+    id: env
+    attributes:
+      label: Môi trường
+      options:
+        - Local (docker compose)
+        - Production
+        - CI
+    validations:
+      required: true

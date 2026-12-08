@@ -36,6 +36,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 
 - **Mã task:** `S{sprint}-{số}`, ví dụ `S1-03`; giai đoạn phân tích nghiệp vụ dùng `BA-{số}`. Mỗi task là một GitHub issue; tiêu đề issue có mã task và mã story nếu có.
 - **Nhánh:** `feat/S1-03-login`, `fix/...`, `chore/...`. Commit theo Conventional Commits.
+- **Board và label (S0-05):** một GitHub Project chung cho 3 repo, cột Backlog → Todo → Doing → Review → Done; trường Sprint (BA, S0 → S9) và Giờ. Label giống nhau ở 3 repo, tạo bằng `ai-job-infra/scripts/github-labels.sh`: loại (`feat`, `fix`, `docs`, `chore`, `test`), ưu tiên (`prio: must|should|could`, theo requirements mục 1.4), epic (`epic: AUTH` …), `blocked`. Mẫu issue (Task, Lỗi) và mẫu PR nằm trong `.github/` của từng repo.
 - **Repo:** `BE` = ai-job-backend, `FE` = ai-job-frontend, `INF` = ai-job-infra, `DOC` = thư mục `docs/` của repo liên quan (mặc định `ai-job-backend/docs`).
 - **Definition of Done** (design.md mục 8): code merge qua PR, có test, CI xanh, cập nhật Swagger, đã deploy và demo được.
 - **Mỗi sprint kết thúc bằng** file `ai-job-backend/docs/sprints/S{n}.md`: việc đã xong, việc trễ, demo, retro (giữ/bỏ/thử).
