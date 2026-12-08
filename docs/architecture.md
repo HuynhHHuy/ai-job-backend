@@ -362,24 +362,24 @@ flowchart LR
 
 ## 10. Quyết định kiến trúc (ADR)
 
-Mỗi quyết định lớn được ghi thành một file trong `docs/adr/`. Danh sách hiện tại:
+Mỗi quyết định lớn được ghi thành một file trong `docs/adr/` (mục lục ở [adr/README.md](adr/README.md)). Danh sách hiện tại:
 
 | Mã | Quyết định | Trạng thái |
 |---|---|---|
-| ADR-001 | Mỗi thành phần một repo (backend, frontend, infra) | Đã chốt (design.md) |
-| ADR-002 | API và worker chung codebase, khác entrypoint | Đã chốt |
-| ADR-003 | Mọi lệnh gọi LLM sinh văn bản chạy qua queue; riêng embedding câu truy vấn chạy đồng bộ có timeout và dự phòng | Đề xuất |
-| ADR-004 | Prisma làm ORM, SQL thô cho truy vấn vector (đã so với Drizzle: giữ Prisma vì phổ biến hơn và migration đơn giản) | Đã chốt (2026-12-07) |
-| ADR-005 | Zod cho cả validate request lẫn validate output LLM | Đề xuất |
-| ADR-006 | Refresh token dạng chuỗi ngẫu nhiên lưu hash, rotation theo family | Đề xuất |
-| ADR-007 | Polling thay vì WebSocket để lấy trạng thái AI | Đã chốt (design.md) |
-| ADR-008 | RustFS thay MinIO cho storage local | Đã chốt (2026-12-07) |
-| ADR-009 | File CV đi qua API (multipart) thay vì upload thẳng bằng presigned URL | Đề xuất |
-| ADR-010 | Tên miền riêng cho web (`app.`) và API (`api.`); API tự đặt cookie refresh `SameSite=Lax`, frontend không cần lớp BFF | Đã chốt (2026-12-07) |
-| ADR-011 | Chia sẻ danh sách rút gọn bằng link chỉ đọc có token (lưu hash, hết hạn, thu hồi được) thay vì tạo tài khoản cho trưởng nhóm hay xuất file | Đề xuất (BA-07) |
-| ADR-012 | Deploy API, worker, Redis trên một VPS bằng Docker Compose + Caddy; Postgres managed; frontend trên Vercel | Đã chốt (2026-12-07) |
-| ADR-013 | Đảm bảo ghi DB rồi đẩy job bằng bản ghi trạng thái `PENDING` + job `maintenance` đẩy lại, không dùng `@nestjs/outbox` | Đã chốt (2026-12-07) |
-| ADR-014 | Frontend sinh client và hook TanStack Query từ `openapi.json` bằng orval | Đã chốt (2026-12-07) |
+| [ADR-001](adr/ADR-001-multi-repo.md) | Mỗi thành phần một repo (backend, frontend, infra) | Đã chốt (design.md) |
+| [ADR-002](adr/ADR-002-api-worker-shared-codebase.md) | API và worker chung codebase, khác entrypoint | Đã chốt |
+| [ADR-003](adr/ADR-003-llm-via-queue.md) | Mọi lệnh gọi LLM sinh văn bản chạy qua queue; riêng embedding câu truy vấn chạy đồng bộ có timeout và dự phòng | Đề xuất |
+| [ADR-004](adr/ADR-004-prisma.md) | Prisma làm ORM, SQL thô cho truy vấn vector (đã so với Drizzle: giữ Prisma vì phổ biến hơn và migration đơn giản) | Đã chốt (2026-12-07) |
+| [ADR-005](adr/ADR-005-zod.md) | Zod cho cả validate request lẫn validate output LLM | Đề xuất |
+| [ADR-006](adr/ADR-006-refresh-token.md) | Refresh token dạng chuỗi ngẫu nhiên lưu hash, rotation theo family | Đề xuất |
+| [ADR-007](adr/ADR-007-polling.md) | Polling thay vì WebSocket để lấy trạng thái AI | Đã chốt (design.md) |
+| [ADR-008](adr/ADR-008-rustfs.md) | RustFS thay MinIO cho storage local | Đã chốt (2026-12-07) |
+| [ADR-009](adr/ADR-009-cv-upload-through-api.md) | File CV đi qua API (multipart) thay vì upload thẳng bằng presigned URL | Đề xuất |
+| [ADR-010](adr/ADR-010-custom-domain-cookie.md) | Tên miền riêng cho web (`app.`) và API (`api.`); API tự đặt cookie refresh `SameSite=Lax`, frontend không cần lớp BFF | Đã chốt (2026-12-07) |
+| [ADR-011](adr/ADR-011-shortlist-share-link.md) | Chia sẻ danh sách rút gọn bằng link chỉ đọc có token (lưu hash, hết hạn, thu hồi được) thay vì tạo tài khoản cho trưởng nhóm hay xuất file | Đề xuất (BA-07) |
+| [ADR-012](adr/ADR-012-vps-docker-compose.md) | Deploy API, worker, Redis trên một VPS bằng Docker Compose + Caddy; Postgres managed; frontend trên Vercel | Đã chốt (2026-12-07) |
+| [ADR-013](adr/ADR-013-pending-record-as-outbox.md) | Đảm bảo ghi DB rồi đẩy job bằng bản ghi trạng thái `PENDING` + job `maintenance` đẩy lại, không dùng `@nestjs/outbox` | Đã chốt (2026-12-07) |
+| [ADR-014](https://github.com/HuynhHHuy/ai-job-frontend/blob/main/docs/adr/ADR-014-orval.md) | Frontend sinh client và hook TanStack Query từ `openapi.json` bằng orval | Đã chốt (2026-12-07) |
 
 File ADR nằm ở `ai-job-backend/docs/adr/` (ADR chung và backend) và `ai-job-frontend/docs/adr/` (ADR-014). Job định kỳ dùng repeatable job của BullMQ (đã có Redis), không cần `@nestjs/schedule`/`@nestjs/locks`; health dùng `@nestjs/terminus`.
 
