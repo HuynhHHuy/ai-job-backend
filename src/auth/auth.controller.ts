@@ -29,6 +29,7 @@ import {
   type RegisterBody,
 } from './auth.schemas.js';
 import { AuthService, type ClientInfo, type Session } from './auth.service.js';
+import { Public } from './decorators/public.decorator.js';
 import { OriginGuard } from './guards/origin.guard.js';
 import {
   clearRefreshCookie,
@@ -41,6 +42,7 @@ import {
  * `__Secure-refresh` cookie, never in a body (ADR-010).
  */
 @ApiTags('auth')
+@Public()
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}

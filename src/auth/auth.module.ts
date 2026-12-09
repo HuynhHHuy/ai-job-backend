@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import type { Env } from '../config/env.schema.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
@@ -8,12 +9,17 @@ import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { OriginGuard } from './guards/origin.guard.js';
+import { RolesGuard } from './guards/roles.guard.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { TokenService } from './token.service.js';
 
-/** Registration, sign-in and their tokens (api-spec.md section 3.1). */
+/**
+ * Sign-in for the whole app: registers the global guards, JWT first, then
+ * roles (global guards run in the order they are provided).
+ */
 @Module({
   imports: [
     PrismaModule,
@@ -39,6 +45,8 @@ import { TokenService } from './token.service.js';
     LoginAttemptsService,
     RefreshTokensRepository,
     OriginGuard,
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AuthModule {}

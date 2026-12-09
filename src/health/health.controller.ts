@@ -11,16 +11,17 @@ import {
   HealthIndicatorService,
 } from '@nestjs/terminus';
 import type { Response } from 'express';
+import { Public } from '../auth/decorators/public.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /**
  * Probes for the platform and uptime checks (api-spec.md section 3.10,
  * NFR-12). Outside the /api/v1 prefix (setupApp). Not in the error format of
  * section 1.5: `/health/ready` answers with terminus's own body.
- *
- * When auth (S1) and the throttler (S7-07) arrive, mark this controller
- * `@Public()` and `@SkipThrottle()`.
+ * Public: probes carry no token. When the throttler arrives (S7-07), add
+ * `@SkipThrottle()`.
  */
+@Public()
 @Controller('health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);

@@ -3,6 +3,18 @@ import { AppError } from '../common/errors/app-error.js';
 
 /** Errors of the auth module (api-spec.md section 2.1). */
 export const AuthErrors = {
+  unauthenticated: () =>
+    new AppError(
+      HttpStatus.UNAUTHORIZED,
+      'UNAUTHENTICATED',
+      'Bạn cần đăng nhập để tiếp tục',
+    ),
+  forbidden: () =>
+    new AppError(
+      HttpStatus.FORBIDDEN,
+      'FORBIDDEN',
+      'Bạn không có quyền thực hiện thao tác này',
+    ),
   emailAlreadyExists: () =>
     new AppError(
       HttpStatus.CONFLICT,

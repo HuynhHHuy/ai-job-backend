@@ -25,6 +25,10 @@ export interface NewUser {
 export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  findById(id: string): Promise<UserRow | null> {
+    return this.prisma.user.findUnique({ where: { id }, select: USER_COLUMNS });
+  }
+
   /** citext: the email matches whatever its case (AUTH-01 AC1). */
   findForSignIn(
     email: string,

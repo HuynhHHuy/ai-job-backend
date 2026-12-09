@@ -52,6 +52,7 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     users = {
+      findById: vi.fn(),
       findForSignIn: vi.fn(),
       create: vi.fn().mockResolvedValue(user),
     };

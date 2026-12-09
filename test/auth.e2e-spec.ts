@@ -1,14 +1,27 @@
+import { Controller, Get } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { Roles } from '../src/auth/decorators/roles.decorator.js';
 import { hashRefreshToken } from '../src/auth/token.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { setupApp } from '../src/setup-app.js';
 
 const ORIGIN = 'http://localhost:3001';
 const PASSWORD = 'matkhau123';
+
+/** A route only admins may call, to exercise `@Roles()` (S1-08). */
+@Controller('admin-probe')
+class AdminProbeController {
+  @Get()
+  @Roles('ADMIN')
+  get() {
+    return { ok: true };
+  }
+}
 
 /** The `__Secure-refresh` cookie of a response: its value and attributes. */
 function refreshCookie(res: request.Response): {
@@ -42,6 +55,7 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
     let app: NestExpressApplication<App>;
     let http: App;
     let prisma: PrismaService;
+    let jwt: JwtService;
     let emailCount = 0;
 
     const newEmail = () => `user${++emailCount}@example.com`;
@@ -72,6 +86,7 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
     beforeAll(async () => {
       const moduleRef = await Test.createTestingModule({
         imports: [AppModule],
+        controllers: [AdminProbeController],
       }).compile();
       app = moduleRef.createNestApplication<NestExpressApplication<App>>({
         bufferLogs: true,
@@ -80,6 +95,7 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
       await app.init();
       http = app.getHttpServer();
       prisma = app.get(PrismaService);
+      jwt = app.get(JwtService, { strict: false });
     });
 
     afterAll(async () => {
@@ -285,6 +301,10 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           expiresIn: 900,
           user: { role: 'CANDIDATE' },
         });
+        await request(http)
+          .get('/api/v1/me')
+          .auth(res.body.accessToken, { type: 'bearer' })
+          .expect(200);
 
         const old = await prisma.refreshToken.findUniqueOrThrow({
           where: { tokenHash: hashRefreshToken(first) },
@@ -412,6 +432,89 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
       it('answers 403 ORIGIN_NOT_ALLOWED without Origin', async () => {
         const res = await logout(undefined, null).expect(403);
         expect(res.body.code).toBe('ORIGIN_NOT_ALLOWED');
+      });
+    });
+
+    describe('guards and GET /me (S1-08, AUTH-05)', () => {
+      it('GET /me returns the signed-in user', async () => {
+        const { body } = await register().expect(201);
+
+        const res = await request(http)
+          .get('/api/v1/me')
+          .auth(body.accessToken, { type: 'bearer' })
+          .expect(200);
+
+        expect(res.body).toEqual(body.user);
+      });
+
+      it.each([
+        ['no Authorization header', undefined],
+        ['another scheme', 'Basic abc'],
+        ['a malformed token', 'Bearer not.a.jwt'],
+      ])('answers 401 UNAUTHENTICATED with %s (AC1)', async (_case, header) => {
+        const req = request(http).get('/api/v1/me');
+        const res = await (
+          header ? req.set('Authorization', header) : req
+        ).expect(401);
+        expect(res.body).toMatchObject({
+          statusCode: 401,
+          code: 'UNAUTHENTICATED',
+          details: [],
+        });
+      });
+
+      it('answers 401 for an expired token, a foreign key and alg none', async () => {
+        const { body } = await register().expect(201);
+        const sub = body.user.id;
+        const expired = await jwt.signAsync(
+          { sub, role: 'CANDIDATE' },
+          { expiresIn: -10 },
+        );
+        const foreign = await new JwtService({
+          secret: 'another-secret-0123456789abcdef0123456789',
+        }).signAsync({ sub, role: 'ADMIN' });
+        const unsigned = [
+          Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url'),
+          Buffer.from(JSON.stringify({ sub, role: 'ADMIN' })).toString(
+            'base64url',
+          ),
+          '',
+        ].join('.');
+
+        for (const token of [expired, foreign, unsigned]) {
+          await request(http)
+            .get('/api/v1/me')
+            .auth(token, { type: 'bearer' })
+            .expect(401);
+        }
+      });
+
+      it('answers 403 FORBIDDEN to a role @Roles() does not list', async () => {
+        const { body } = await register({ role: 'RECRUITER' }).expect(201);
+
+        const res = await request(http)
+          .get('/api/v1/admin-probe')
+          .auth(body.accessToken, { type: 'bearer' })
+          .expect(403);
+
+        expect(res.body.code).toBe('FORBIDDEN');
+      });
+
+      it('lets a listed role through @Roles()', async () => {
+        const { body } = await register().expect(201);
+        const adminToken = await jwt.signAsync({
+          sub: body.user.id,
+          role: 'ADMIN',
+        });
+
+        await request(http)
+          .get('/api/v1/admin-probe')
+          .auth(adminToken, { type: 'bearer' })
+          .expect(200, { ok: true });
+      });
+
+      it('keeps /health public', async () => {
+        await request(http).get('/health').expect(200);
       });
     });
   },

@@ -5,6 +5,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { z } from 'zod';
 import { AppModule } from '../src/app.module.js';
+import { Public } from '../src/auth/decorators/public.decorator.js';
 import { AppError } from '../src/common/errors/app-error.js';
 import { setupApp } from '../src/setup-app.js';
 
@@ -17,6 +18,7 @@ const createProbeSchema = z.strictObject({
 type CreateProbe = z.infer<typeof createProbeSchema>;
 
 /** Routes that exist only in this test, to exercise the app-wide setup. */
+@Public()
 @Controller('probe')
 class ProbeController {
   @Post()

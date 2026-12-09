@@ -7,9 +7,16 @@ import { SchemaValidationPipe } from './common/validation/schema-validation.pipe
 import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
-  imports: [AppConfigModule, AppLoggerModule, HealthModule, AuthModule],
+  imports: [
+    AppConfigModule,
+    AppLoggerModule,
+    HealthModule,
+    AuthModule,
+    UsersModule,
+  ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },
     { provide: APP_PIPE, useClass: SchemaValidationPipe },
