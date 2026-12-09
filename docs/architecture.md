@@ -1,6 +1,6 @@
 # Architecture: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.5 (khớp api-spec.md mục 5.0: dùng lại refresh token thì thu hồi mọi phiên, field `meta` trong định dạng lỗi) · Trạng thái: chờ duyệt · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [erd.md](erd.md)
+Ngày: 2026-12-07 · Phiên bản: 0.6 (S0-07: chốt cách sinh Swagger từ schema Zod, mục 6) · Trạng thái: chờ duyệt · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [erd.md](erd.md)
 
 Tài liệu mô tả hệ thống được ghép từ những thành phần nào, chúng nói chuyện với nhau ra sao, và các luồng quan trọng chạy thế nào. Mã yêu cầu (`AUTH-01`, `NFR-04`...) tham chiếu tới `requirements.md`.
 
@@ -281,7 +281,7 @@ sequenceDiagram
 ## 6. Thiết kế API
 
 - REST, JSON, tiền tố `/api/v1`. Tài liệu Swagger tại `/api/docs`; file `openapi.json` sinh ra trong CI và commit vào repo backend để frontend sinh client.
-- Validate request bằng Zod (cùng thư viện với validate output AI), qua `StandardSchemaValidationPipe` của Nest. Swagger phải sinh được schema từ chính các schema Zod đó (không viết DTO hai lần); cách làm (hỗ trợ Standard Schema của `@nestjs/swagger` hoặc thư viện `nestjs-zod`) được kiểm tra ở S0-07, trước khi viết endpoint đầu tiên.
+- Validate request bằng Zod (cùng thư viện với validate output AI), qua `StandardSchemaValidationPipe` của Nest. Swagger phải sinh được schema từ chính các schema Zod đó (không viết DTO hai lần); đã chốt ở S0-07: dùng hỗ trợ Standard Schema có sẵn của `@nestjs/swagger` 12, vốn đọc JSON Schema do Zod 4 cung cấp, nên schema trong `@Body({ schema })`, `@Param(..., { schema })` tự hiện trong Swagger mà không cần thư viện thêm (test e2e `test/app.e2e-spec.ts` kiểm tra). `nestjs-zod` 5.6 chưa hỗ trợ Nest 12.
 - Phân trang: `?page=1&pageSize=20` (tối đa 100) → `{ data: [...], meta: { page, pageSize, total } }`.
 - `/health` và `/health/ready` nằm ngoài tiền tố `/api/v1` để nền tảng deploy gọi trực tiếp.
 - Định dạng lỗi thống nhất:

@@ -117,7 +117,7 @@ Số liệu lấy đúng từ architecture mục 7 và NFR-09.
 | Gợi ý sửa CV | 10 lần/ứng viên/ngày | Bộ đếm Redis | `429 SUGGESTION_LIMIT_REACHED` (AI-04 AC2) |
 
 - "Ngày" tính theo giờ Việt Nam (BR-08): bộ đếm hết hạn lúc 00:00 `Asia/Ho_Chi_Minh`.
-- Header: giới hạn chung trả `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` trên mọi response (tên mặc định của throttler, kiểm tra lại ở S0-07). Mọi phản hồi `429` (chung hoặc nghiệp vụ) có `Retry-After` (giây tới khi được gọi lại).
+- Header: giới hạn chung trả `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` trên mọi response không bị chặn. Đã kiểm tra với `@nestjs/throttler` 6.8.0 ở S0-07: đây là tên khi throttler **không đặt tên** (throttler có tên thêm hậu tố `-<tên>`), và phản hồi `429` của throttler chỉ có `Retry-After`, không có ba header trên. Mọi phản hồi `429` (chung hoặc nghiệp vụ) có `Retry-After` (giây tới khi được gọi lại).
 - Polling trạng thái AI mỗi 2–3 giây (ADR-007) tốn khoảng 20–30 request/phút cho một màn hình, nằm trong giới hạn chung (xem OQ-30).
 
 ### 1.9. Tác vụ bất đồng bộ
@@ -1090,7 +1090,7 @@ Các tài liệu nguồn ở cột cuối đã được cập nhật cùng ngày
 | OQ-23 ✔ | ADMIN-01 không nói admin có khoá được admin khác (hoặc chính mình) không | Không: `422 CANNOT_LOCK_ADMIN`, tránh tự khoá mất quyền quản trị duy nhất. Khoá/ẩn lặp lại là idempotent | Ghi vào ADMIN-01 |
 | OQ-24 | `GET /jobs/:id` cần biết ứng viên đã nộp chưa (W02 "Đã ứng tuyển ▸") nhưng là endpoint `@Public`; architecture 7 chỉ có "guard global + `@Public`" | Thêm chế độ **xác thực tuỳ chọn** cho guard: không có token → khách; có token hợp lệ → điền `viewerHasApplied`; token sai → `401`. Cùng chế độ dùng cho `GET /search/jobs` (phân biệt khách để áp giới hạn 20 lần/giờ) | architecture 7 (bảng xác thực) |
 | OQ-25 | architecture 6 chỉ có một kiểu phân trang | Danh sách có giới hạn cứng nhỏ trả `{ data }` không có `meta`: CV (≤ 5), việc hợp với CV (20), link chia sẻ, trang chia sẻ. Trang chia sẻ không phân trang vì số đơn `SHORTLISTED` của một tin nhỏ | architecture 6 |
-| OQ-26 | Tên header rate limit và CORS expose header chưa có ở tài liệu nào | Dùng tên mặc định của `@nestjs/throttler` và `Access-Control-Expose-Headers` ở 1.2; kiểm tra lại với phiên bản cài đặt ở S0-07 và S7-07 | Không |
+| OQ-26 | Tên header rate limit và CORS expose header chưa có ở tài liệu nào | Dùng tên mặc định của `@nestjs/throttler` và `Access-Control-Expose-Headers` ở 1.2; tên header đã kiểm tra ở S0-07 với `@nestjs/throttler` 6.8.0 (mục 1.8), kiểm tra lại khi cài ở S7-07 | Không |
 | OQ-27 | APP-04 không nói lọc khoảng điểm xử lý đơn chưa có điểm thế nào, và thứ tự giữa các đơn chưa có điểm | Có lọc điểm thì loại đơn chưa có điểm; các đơn chưa có điểm xếp theo `createdAt` tăng dần (nộp trước xem trước) | Không |
 | OQ-28 | ADMIN-03 (Could) chưa có AC (requirements mục 9) | `GET /admin/stats` ở 3.9 là bản **tạm**, chỉ dựa vào câu chữ story. Viết AC khi đưa vào S8 rồi sửa lại endpoint | requirements ADMIN-03 |
 | OQ-29 | APP-02 AC2 và erd.md dùng nhãn "Cao / Trung bình / Thấp" nhưng không có enum | API dùng `fit.level: 'HIGH' \| 'MEDIUM' \| 'LOW'` (tính khi đọc, không lưu DB, nên không có trong erd.md mục 2). Tên tiếng Việt do frontend và template email ánh xạ, giống tên trạng thái ở APP-02 AC3 | Ghi chú enum tính toán vào erd.md |
