@@ -81,7 +81,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S0-06 | ~~Thêm bước quét secret (gitleaks) vào CI cả 3 repo; bật Dependabot~~ **Xong 09/12** | BE FE INF | NFR-08 | 1 | |
 | S0-07 | ~~Khung backend: module `config` (validate env bằng Zod), logger pino + `requestId`, tiền tố `/api/v1`, exception filter + định dạng lỗi chung; thử sinh Swagger từ schema Zod (chọn `@nestjs/swagger` + Standard Schema hoặc `nestjs-zod`)~~ **Xong 09/12** (chọn `@nestjs/swagger` + Standard Schema) | BE | NFR-12, NFR-15 | 4 | |
 | S0-08 | ~~Prisma: cài đặt, migration đầu tiên bật `citext`, `pg_trgm`, `vector`; module `prisma`~~ **Xong 09/12** | BE | erd.md | 2 | S0-07 |
-| S0-09 | Module `health` (`@nestjs/terminus`): `/health`, `/health/ready` (DB); Redis và storage thêm ở S3-01, S3-05 | BE | NFR-12 | 1 | S0-08 |
+| S0-09 | ~~Module `health` (`@nestjs/terminus`): `/health`, `/health/ready` (DB); Redis và storage thêm ở S3-01, S3-05~~ **Xong 09/12** | BE | NFR-12 | 1 | S0-08 |
 | S0-10 | CI backend chạy e2e với Postgres + Redis thật (service container) | BE | NFR-13 | 1.5 | S0-08 |
 | S0-11 | Phỏng vấn 1 HR và 2–3 sinh viên (~30 phút mỗi người) kiểm chứng giả định A1–A5; ghi kết quả vào business-analysis mục 1.7, đề xuất thay đổi (nếu có) theo quy trình requirements mục 9 | DOC | business-analysis 1.7 | 2 | |
 | | | | **Tổng** | **19.5** | |
