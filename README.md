@@ -104,6 +104,7 @@ pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://loc
 | `pnpm start:dev` | Chạy API ở chế độ watch |
 | `pnpm build` | Build ra `dist/` |
 | `pnpm start:prod` | Chạy bản build |
+| `pnpm openapi:export` | Ghi tài liệu OpenAPI ra `openapi.json` (frontend sinh client từ file này); chạy từ `dist/` nên cần `pnpm build` trước. Sửa endpoint thì chạy lại và commit file: CI và `pnpm test:e2e` báo lỗi nếu file lệch với code |
 | `pnpm lint` | Lint bằng oxlint |
 | `pnpm format` | Format bằng Prettier |
 | `pnpm test` | Unit test |

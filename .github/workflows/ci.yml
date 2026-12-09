@@ -76,6 +76,17 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # openapi.json is committed for the frontend's client (ADR-014): fail
+      # when it does not match the code (S1-02, NFR-15).
+      - name: Check openapi.json is up to date
+        run: |
+          pnpm openapi:export
+          if [ -n "$(git status --porcelain -- openapi.json)" ]; then
+            git diff -- openapi.json
+            echo "::error file=openapi.json::openapi.json chưa cập nhật. Chạy 'pnpm build && pnpm openapi:export' rồi commit."
+            exit 1
+          fi
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

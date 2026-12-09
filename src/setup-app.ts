@@ -1,7 +1,8 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { requestIdMiddleware } from './common/request-id.js';
+import { createOpenApiDocument } from './openapi.js';
 
 export const API_PREFIX = 'api/v1';
 export const DOCS_PATH = 'api/docs';
@@ -25,15 +26,6 @@ export function setupApp(app: NestExpressApplication): void {
   // JSON bodies over 1 MB answer 413 PAYLOAD_TOO_LARGE (api-spec.md section 1.7).
   app.useBodyParser('json', { limit: '1mb' });
 
-  const document = () =>
-    SwaggerModule.createDocument(
-      app,
-      new DocumentBuilder()
-        .setTitle('AI Job Platform API')
-        .setVersion('v1')
-        .addBearerAuth()
-        .build(),
-    );
   // Swagger UI at /api/docs, document at /api/docs-json.
-  SwaggerModule.setup(DOCS_PATH, app, document);
+  SwaggerModule.setup(DOCS_PATH, app, () => createOpenApiDocument(app));
 }
