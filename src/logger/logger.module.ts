@@ -21,6 +21,12 @@ import type { Env } from '../config/env.schema.js';
           genReqId: (req: IncomingMessage & { id?: string }) =>
             req.id ?? resolveRequestId(req.headers[REQUEST_ID_HEADER]),
           customAttributeKeys: { reqId: 'requestId' },
+          // Probes call /health every few seconds; a failing readiness check
+          // is still logged by HealthController and terminus.
+          autoLogging: {
+            ignore: (req: IncomingMessage) =>
+              req.url?.startsWith('/health') ?? false,
+          },
           redact: {
             paths: [
               'req.headers.authorization',
