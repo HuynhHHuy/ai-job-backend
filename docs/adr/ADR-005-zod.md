@@ -14,15 +14,16 @@ Dùng **Zod** cho:
 - Output của `AiProvider`: sai schema thì ném lỗi để BullMQ retry; `match_result` có `promptVersion`.
 - Biến môi trường trong module `config`: thiếu hoặc sai thì dừng app ngay.
 
-Swagger phải sinh schema từ chính các schema Zod (không viết DTO hai lần). Cách làm được kiểm tra ở S0-07, trước endpoint đầu tiên.
+Swagger phải sinh schema từ chính các schema Zod (không viết DTO hai lần). Đã kiểm tra ở S0-07: dùng hỗ trợ Standard Schema có sẵn của `@nestjs/swagger` 12 (Zod 4 tự cung cấp JSON Schema), không cần thư viện thêm.
 
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |
 |---|---|
 | `class-validator` + `ValidationPipe` | Vẫn dùng được, nhưng không validate được output LLM theo cùng một cách; phải viết hai loại schema |
+| `nestjs-zod` để sinh Swagger (S0-07) | Bản 5.6.0 chưa hỗ trợ Nest 12 (peer dependency `@nestjs/common` ^10 \|\| ^11); `@nestjs/swagger` 12 đã đọc được schema Zod |
 
 ## Hệ quả
 
 - Một thư viện, một kiểu schema cho mọi ranh giới dữ liệu.
-- Rủi ro: nếu S0-07 thấy Swagger không sinh được schema từ Zod, phải chọn `nestjs-zod` hoặc xem lại quyết định này.
+- Rủi ro Swagger không sinh được schema từ Zod đã được loại bỏ ở S0-07: test e2e `test/app.e2e-spec.ts` kiểm tra schema của body và path param trong `/api/docs-json`.
