@@ -27,6 +27,13 @@ function refreshCookie(res: request.Response): {
   };
 }
 
+/** Decodes a JWT's payload without checking it. */
+function claims(token: string): Record<string, unknown> {
+  return JSON.parse(
+    Buffer.from(token.split('.')[1], 'base64url').toString('utf8'),
+  ) as Record<string, unknown>;
+}
+
 // Auth endpoints (api-spec.md section 3.1) and the guards (S1-03 to S1-08).
 describe.runIf(process.env.HAS_DATABASE)('Auth (e2e)', () => {
   let app: NestExpressApplication<App>;
@@ -48,6 +55,9 @@ describe.runIf(process.env.HAS_DATABASE)('Auth (e2e)', () => {
         role: 'CANDIDATE',
         ...body,
       });
+
+  const login = (email: string, password = PASSWORD) =>
+    request(http).post('/api/v1/auth/login').send({ email, password });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -136,6 +146,59 @@ describe.runIf(process.env.HAS_DATABASE)('Auth (e2e)', () => {
       await register({ email: 'taken@example.com' }).expect(201);
       const res = await register({ email: '  TAKEN@Example.com ' }).expect(409);
       expect(res.body.code).toBe('EMAIL_ALREADY_EXISTS');
+    });
+  });
+
+  describe('POST /auth/login (S1-04, AUTH-02)', () => {
+    it('answers 200 with a 15-minute access token of sub and role only', async () => {
+      const email = newEmail();
+      const { body: registered } = await register({ email }).expect(201);
+
+      const res = await login(email.toUpperCase()).expect(200);
+
+      expect(res.body.user).toEqual(registered.user);
+      expect(refreshCookie(res).value).not.toBe('');
+      const payload = claims(res.body.accessToken);
+      expect(Object.keys(payload).sort()).toEqual([
+        'exp',
+        'iat',
+        'role',
+        'sub',
+      ]);
+      expect(payload).toMatchObject({
+        sub: registered.user.id,
+        role: 'CANDIDATE',
+      });
+      expect(Number(payload.exp) - Number(payload.iat)).toBe(900);
+    });
+
+    it('gives an unknown email and a wrong password the same answer (AC2)', async () => {
+      const email = newEmail();
+      await register({ email }).expect(201);
+
+      const wrongPassword = await login(email, 'sai12345').expect(401);
+      const unknownEmail = await login(newEmail()).expect(401);
+
+      for (const res of [wrongPassword, unknownEmail]) {
+        expect(res.body).toMatchObject({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Email hoặc mật khẩu không đúng',
+        });
+        expect(res.headers['set-cookie']).toBeUndefined();
+      }
+    });
+
+    it('answers 403 to a locked account only with the right password (AC3, OQ-03)', async () => {
+      const email = newEmail();
+      await register({ email }).expect(201);
+      await prisma.user.update({
+        where: { email },
+        data: { status: 'LOCKED' },
+      });
+
+      await login(email, 'sai12345').expect(401);
+      const res = await login(email).expect(403);
+      expect(res.body.code).toBe('ACCOUNT_LOCKED');
     });
   });
 });

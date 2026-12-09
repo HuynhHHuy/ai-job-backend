@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import {
@@ -11,9 +11,10 @@ import { AuthErrors } from './auth.errors.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   type AuthResponse,
+  type LoginBody,
   type RegisterBody,
 } from './auth.schemas.js';
-import { hashPassword } from './password.js';
+import { hashPassword, verifyPassword } from './password.js';
 import { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { REFRESH_TOKEN_TTL_SECONDS, TokenService } from './token.service.js';
 
@@ -30,11 +31,18 @@ export interface Session extends AuthResponse {
 }
 
 /**
- * Registration (AUTH-01, architecture.md section 5.4, ADR-006). Throws `AppError`; knows nothing of
+ * Registration and sign-in (AUTH-01, AUTH-02,
+ * architecture.md section 5.4, ADR-006). Throws `AppError`; knows nothing of
  * HTTP or cookies.
  */
 @Injectable()
 export class AuthService {
+  /**
+   * Verified when the email is unknown, so that answer takes as long as a
+   * wrong password (api-spec.md POST /auth/login). Hashed once, lazily.
+   */
+  private dummyHash?: Promise<string>;
+
   constructor(
     private readonly users: UsersRepository,
     private readonly refreshTokens: RefreshTokensRepository,
@@ -60,6 +68,26 @@ export class AuthService {
         throw AuthErrors.emailAlreadyExists();
       }
       throw error;
+    }
+    return this.startSession(user, randomUUID(), client);
+  }
+
+  /**
+   * AUTH-02, checks in the order of api-spec.md: the password first (one 401
+   * for an unknown email and a wrong password), then the account status
+   * (403 only to whoever knows the password, OQ-03).
+   */
+  async login(body: LoginBody, client: ClientInfo): Promise<Session> {
+    const user = await this.users.findForSignIn(body.email);
+    const passwordMatches = await verifyPassword(
+      user?.passwordHash ?? (await this.getDummyHash()),
+      body.password,
+    );
+    if (!user || !passwordMatches) {
+      throw AuthErrors.invalidCredentials();
+    }
+    if (user.status === 'LOCKED') {
+      throw AuthErrors.accountLocked();
     }
     return this.startSession(user, randomUUID(), client);
   }
@@ -100,5 +128,10 @@ export class AuthService {
       user: response,
       refreshToken,
     };
+  }
+
+  private getDummyHash(): Promise<string> {
+    this.dummyHash ??= hashPassword(randomBytes(16).toString('hex'));
+    return this.dummyHash;
   }
 }

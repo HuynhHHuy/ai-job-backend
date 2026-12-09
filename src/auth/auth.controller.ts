@@ -1,14 +1,27 @@
-import { Body, Controller, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiOkResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
   authResponseSchema,
+  loginSchema,
   registerSchema,
   type AuthResponse,
+  type LoginBody,
   type RegisterBody,
 } from './auth.schemas.js';
 import { AuthService, type ClientInfo, type Session } from './auth.service.js';
@@ -33,6 +46,20 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponse> {
     return this.respond(res, await this.auth.register(body, clientInfo(req)));
+  }
+
+  /** AUTH-02. Creates nothing: 200. */
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: authResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'INVALID_CREDENTIALS' })
+  @ApiForbiddenResponse({ description: 'ACCOUNT_LOCKED' })
+  async login(
+    @Body({ schema: loginSchema }) body: LoginBody,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponse> {
+    return this.respond(res, await this.auth.login(body, clientInfo(req)));
   }
 
   private respond(res: Response, session: Session): AuthResponse {

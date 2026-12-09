@@ -25,6 +25,16 @@ export interface NewUser {
 export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** citext: the email matches whatever its case (AUTH-01 AC1). */
+  findForSignIn(
+    email: string,
+  ): Promise<(UserRow & { passwordHash: string }) | null> {
+    return this.prisma.user.findUnique({
+      where: { email },
+      select: { ...USER_COLUMNS, passwordHash: true },
+    });
+  }
+
   /** Throws Prisma's P2002 when the email is taken. */
   create(data: NewUser): Promise<UserRow> {
     return this.prisma.user.create({ data, select: USER_COLUMNS });

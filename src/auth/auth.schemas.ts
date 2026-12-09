@@ -28,6 +28,19 @@ export const registerSchema = z
 
 export type RegisterBody = z.infer<typeof registerSchema>;
 
+/**
+ * Only presence and maximum length (api-spec.md LoginBody): a malformed
+ * email is just a wrong one, answered 401 like any other.
+ */
+export const loginSchema = z
+  .strictObject({
+    email: z.string().trim().max(254),
+    password: z.string().max(72),
+  })
+  .meta({ id: 'LoginBody' });
+
+export type LoginBody = z.infer<typeof loginSchema>;
+
 /** Access token lifetime in seconds (api-spec.md section 1.2). */
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 

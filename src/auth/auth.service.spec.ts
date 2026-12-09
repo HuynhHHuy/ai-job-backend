@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { UserRow } from '../users/user.schema.js';
 import type { UsersRepository } from '../users/users.repository.js';
 import { AuthService } from './auth.service.js';
+import { hashPassword } from './password.js';
 import type { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { hashRefreshToken, TokenService } from './token.service.js';
 
@@ -36,9 +37,15 @@ describe('AuthService', () => {
     [K in keyof RefreshTokensRepository]: ReturnType<typeof vi.fn>;
   };
   let service: AuthService;
+  let passwordHash: string;
+
+  beforeAll(async () => {
+    passwordHash = await hashPassword('matkhau123');
+  });
 
   beforeEach(() => {
     users = {
+      findForSignIn: vi.fn(),
       create: vi.fn().mockResolvedValue(user),
     };
     refreshTokens = {
@@ -117,6 +124,47 @@ describe('AuthService', () => {
           ),
         ),
       ).resolves.toBe('EMAIL_ALREADY_EXISTS');
+    });
+  });
+
+  describe('login', () => {
+    const body = { email: 'an@example.com', password: 'matkhau123' };
+
+    it('counts a wrong password and an unknown email the same way', async () => {
+      users.findForSignIn.mockResolvedValueOnce({ ...user, passwordHash });
+      await expect(
+        errorCode(service.login({ ...body, password: 'sai12345' }, client)),
+      ).resolves.toBe('INVALID_CREDENTIALS');
+
+      users.findForSignIn.mockResolvedValueOnce(null);
+      await expect(errorCode(service.login(body, client))).resolves.toBe(
+        'INVALID_CREDENTIALS',
+      );
+    });
+
+    it('answers ACCOUNT_LOCKED only after the password matched', async () => {
+      users.findForSignIn.mockResolvedValue({
+        ...user,
+        status: 'LOCKED',
+        passwordHash,
+      });
+
+      await expect(errorCode(service.login(body, client))).resolves.toBe(
+        'ACCOUNT_LOCKED',
+      );
+      expect(refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('starts a new family on every sign-in', async () => {
+      users.findForSignIn.mockResolvedValue({ ...user, passwordHash });
+
+      await service.login(body, client);
+      await service.login(body, client);
+
+      const [first, second] = refreshTokens.create.mock.calls.map(
+        ([row]) => (row as { familyId: string }).familyId,
+      );
+      expect(first).not.toBe(second);
     });
   });
 });
