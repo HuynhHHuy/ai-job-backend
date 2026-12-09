@@ -22,4 +22,11 @@ export const AuthErrors = {
       'ACCOUNT_LOCKED',
       'Tài khoản đã bị khoá',
     ),
+  tooManyLoginAttempts: (retryAfterSeconds: number) =>
+    new AppError(
+      HttpStatus.TOO_MANY_REQUESTS,
+      'TOO_MANY_LOGIN_ATTEMPTS',
+      'Bạn đã đăng nhập sai quá nhiều lần, vui lòng thử lại sau',
+      { headers: { 'Retry-After': String(retryAfterSeconds) } },
+    ),
 };

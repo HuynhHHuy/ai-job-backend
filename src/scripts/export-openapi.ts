@@ -15,6 +15,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
  * ConfigModule validates them then.
  */
 process.env.DATABASE_URL ??= 'postgresql://placeholder@localhost:1/none';
+process.env.REDIS_URL ??= 'redis://localhost:1';
 // Not a secret: 32+ bytes only to pass validation; nothing is signed with it.
 process.env.JWT_SECRET ??= 'placeholder-'.repeat(4);
 process.env.LOG_LEVEL = 'silent';

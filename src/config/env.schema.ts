@@ -17,6 +17,9 @@ export const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, 'Phải là chuỗi kết nối postgresql://'),
+  REDIS_URL: z
+    .string()
+    .regex(/^rediss?:\/\//, 'Phải là chuỗi kết nối redis://'),
   // Signs access tokens (HS256). At least 32 bytes (NFR-06): generate with
   // `openssl rand -base64 32`; never pad or hash a shorter one.
   JWT_SECRET: z
@@ -25,6 +28,11 @@ export const envSchema = z.object({
       (value) => Buffer.byteLength(value, 'utf8') >= 32,
       'Cần ít nhất 32 byte',
     ),
+  // Reverse proxies in front of the API (Caddy in production: 1). Express
+  // then reads the client IP from X-Forwarded-For, which the login rate
+  // limit keys on. Keep 0 when nothing sits in front, or clients could
+  // forge their IP.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 });
 
 export type Env = z.infer<typeof envSchema>;

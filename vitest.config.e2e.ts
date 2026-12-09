@@ -9,12 +9,13 @@ try {
 } catch {
   // No .env file.
 }
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = process.env.TEST_DATABASE_URL || undefined;
+const testRedisUrl = process.env.TEST_REDIS_URL || undefined;
 
-// Without a database, tests that need one are skipped (HAS_DATABASE). CI must
-// never skip them silently.
-if (process.env.CI && !testDatabaseUrl) {
-  throw new Error('TEST_DATABASE_URL must be set in CI');
+// Without a database or Redis, tests that need them are skipped
+// (HAS_DATABASE, HAS_REDIS). CI must never skip them silently.
+if (process.env.CI && !(testDatabaseUrl && testRedisUrl)) {
+  throw new Error('TEST_DATABASE_URL and TEST_REDIS_URL must be set in CI');
 }
 
 export default defineConfig({
@@ -25,7 +26,7 @@ export default defineConfig({
     include: ['**/*.e2e-spec.ts'],
     globalSetup: ['./test/global-setup.ts'],
     // Empties the tables before each file (TRUNCATE).
-    setupFiles: ['./test/truncate-tables.ts'],
+    setupFiles: ['./test/truncate-tables.ts', './test/flush-redis.ts'],
     // Files share one database: run them one at a time (test-plan OQ-T1).
     fileParallelism: false,
     // Read by ConfigModule when AppModule is imported, before any test runs.
@@ -37,6 +38,9 @@ export default defineConfig({
       DATABASE_URL:
         testDatabaseUrl ?? 'postgresql://placeholder@localhost:1/none',
       HAS_DATABASE: testDatabaseUrl ? '1' : '',
+      // Like Prisma, the Redis client connects on the first command.
+      REDIS_URL: testRedisUrl ?? 'redis://localhost:1',
+      HAS_REDIS: testRedisUrl ? '1' : '',
       // Not a secret: a visibly fake test key, 32+ bytes like a real one.
       JWT_SECRET: 'change-me-'.repeat(4),
     },

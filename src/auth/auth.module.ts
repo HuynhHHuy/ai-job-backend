@@ -3,10 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import type { Env } from '../config/env.schema.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { RedisModule } from '../redis/redis.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { TokenService } from './token.service.js';
 
@@ -14,6 +16,7 @@ import { TokenService } from './token.service.js';
 @Module({
   imports: [
     PrismaModule,
+    RedisModule,
     UsersModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -29,6 +32,11 @@ import { TokenService } from './token.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TokenService, RefreshTokensRepository],
+  providers: [
+    AuthService,
+    TokenService,
+    LoginAttemptsService,
+    RefreshTokensRepository,
+  ],
 })
 export class AuthModule {}

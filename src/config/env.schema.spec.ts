@@ -3,6 +3,7 @@ import { envSchema } from './env.schema.js';
 describe('envSchema', () => {
   const required = {
     DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+    REDIS_URL: 'redis://localhost:6379',
     JWT_SECRET: 'x'.repeat(32),
   };
 
@@ -12,6 +13,7 @@ describe('envSchema', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       LOG_LEVEL: 'info',
+      TRUST_PROXY_HOPS: 0,
     });
   });
 
@@ -45,6 +47,8 @@ describe('envSchema', () => {
     ['PORT', '70000'],
     ['NODE_ENV', 'staging'],
     ['LOG_LEVEL', 'verbose'],
+    ['REDIS_URL', 'localhost:6379'],
+    ['TRUST_PROXY_HOPS', '-1'],
   ])('rejects %s=%s', (key, value) => {
     expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(
       false,

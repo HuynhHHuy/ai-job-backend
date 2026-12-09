@@ -14,6 +14,7 @@ import {
   type LoginBody,
   type RegisterBody,
 } from './auth.schemas.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { REFRESH_TOKEN_TTL_SECONDS, TokenService } from './token.service.js';
@@ -47,6 +48,7 @@ export class AuthService {
     private readonly users: UsersRepository,
     private readonly refreshTokens: RefreshTokensRepository,
     private readonly tokens: TokenService,
+    private readonly loginAttempts: LoginAttemptsService,
   ) {}
 
   /** AUTH-01: creates the account and signs it in (AC5). */
@@ -73,22 +75,35 @@ export class AuthService {
   }
 
   /**
-   * AUTH-02, checks in the order of api-spec.md: the password first (one 401
-   * for an unknown email and a wrong password), then the account status
-   * (403 only to whoever knows the password, OQ-03).
+   * AUTH-02, checks in the order of api-spec.md: the failure counter first
+   * (429 even with the right password), then the password (one 401 for an
+   * unknown email and a wrong password), then the account status (403 only
+   * to whoever knows the password, OQ-03). The attempt is counted before the
+   * password is checked, so parallel requests can't exceed the limit; an
+   * error in between leaves it counted.
    */
   async login(body: LoginBody, client: ClientInfo): Promise<Session> {
+    const blockedFor = await this.loginAttempts.reserve(client.ip, body.email);
+    if (blockedFor !== null) {
+      throw AuthErrors.tooManyLoginAttempts(blockedFor);
+    }
+
     const user = await this.users.findForSignIn(body.email);
     const passwordMatches = await verifyPassword(
       user?.passwordHash ?? (await this.getDummyHash()),
       body.password,
     );
     if (!user || !passwordMatches) {
+      // Already counted by reserve().
       throw AuthErrors.invalidCredentials();
     }
     if (user.status === 'LOCKED') {
+      // Not a failed sign-in: the password matched.
+      await this.loginAttempts.release(client.ip, body.email);
       throw AuthErrors.accountLocked();
     }
+
+    await this.loginAttempts.reset(client.ip, body.email);
     return this.startSession(user, randomUUID(), client);
   }
 

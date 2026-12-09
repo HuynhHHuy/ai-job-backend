@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { UserRow } from '../users/user.schema.js';
 import type { UsersRepository } from '../users/users.repository.js';
 import { AuthService } from './auth.service.js';
+import type { LoginAttemptsService } from './login-attempts.service.js';
 import { hashPassword } from './password.js';
 import type { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { hashRefreshToken, TokenService } from './token.service.js';
@@ -36,6 +37,9 @@ describe('AuthService', () => {
   let refreshTokens: {
     [K in keyof RefreshTokensRepository]: ReturnType<typeof vi.fn>;
   };
+  let attempts: {
+    [K in keyof LoginAttemptsService]: ReturnType<typeof vi.fn>;
+  };
   let service: AuthService;
   let passwordHash: string;
 
@@ -51,11 +55,21 @@ describe('AuthService', () => {
     refreshTokens = {
       create: vi.fn(),
     };
+    attempts = {
+      reserve: vi.fn().mockResolvedValue(null),
+      release: vi.fn(),
+      reset: vi.fn(),
+    };
     const tokens = new TokenService({
       signAsync: vi.fn().mockResolvedValue('access-token'),
       verifyAsync: vi.fn(),
     } as never);
-    service = new AuthService(users as never, refreshTokens as never, tokens);
+    service = new AuthService(
+      users as never,
+      refreshTokens as never,
+      tokens,
+      attempts as never,
+    );
   });
 
   describe('register', () => {
@@ -130,6 +144,18 @@ describe('AuthService', () => {
   describe('login', () => {
     const body = { email: 'an@example.com', password: 'matkhau123' };
 
+    it('refuses while blocked, before reading the user', async () => {
+      attempts.reserve.mockResolvedValue(120);
+
+      const error = await service.login(body, client).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        code: 'TOO_MANY_LOGIN_ATTEMPTS',
+        headers: { 'Retry-After': '120' },
+      });
+      expect(users.findForSignIn).not.toHaveBeenCalled();
+    });
+
     it('counts a wrong password and an unknown email the same way', async () => {
       users.findForSignIn.mockResolvedValueOnce({ ...user, passwordHash });
       await expect(
@@ -140,6 +166,11 @@ describe('AuthService', () => {
       await expect(errorCode(service.login(body, client))).resolves.toBe(
         'INVALID_CREDENTIALS',
       );
+
+      // Counted by reserve(), before the password check; never given back.
+      expect(attempts.reserve).toHaveBeenCalledTimes(2);
+      expect(attempts.release).not.toHaveBeenCalled();
+      expect(attempts.reset).not.toHaveBeenCalled();
     });
 
     it('answers ACCOUNT_LOCKED only after the password matched', async () => {
@@ -152,15 +183,19 @@ describe('AuthService', () => {
       await expect(errorCode(service.login(body, client))).resolves.toBe(
         'ACCOUNT_LOCKED',
       );
+      // The password matched: not a failure, the attempt is given back.
+      expect(attempts.release).toHaveBeenCalledWith(client.ip, body.email);
+      expect(attempts.reset).not.toHaveBeenCalled();
       expect(refreshTokens.create).not.toHaveBeenCalled();
     });
 
-    it('starts a new family on every sign-in', async () => {
+    it('resets the counter and starts a new family on success', async () => {
       users.findForSignIn.mockResolvedValue({ ...user, passwordHash });
 
       await service.login(body, client);
       await service.login(body, client);
 
+      expect(attempts.reset).toHaveBeenCalledWith(client.ip, body.email);
       const [first, second] = refreshTokens.create.mock.calls.map(
         ([row]) => (row as { familyId: string }).familyId,
       );

@@ -1,7 +1,9 @@
+import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { requestIdMiddleware } from './common/request-id.js';
+import type { Env } from './config/env.schema.js';
 import { createOpenApiDocument } from './openapi.js';
 
 export const API_PREFIX = 'api/v1';
@@ -18,6 +20,11 @@ export function setupApp(app: NestExpressApplication): void {
   app.use(requestIdMiddleware);
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
+
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  // Behind Caddy, req.ip is the client from X-Forwarded-For; the login rate
+  // limit keys on it (architecture.md section 7).
+  app.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
 
   // Every business route lives under /api/v1; health checks stay at the root
   // for the platform and uptime probes (api-spec.md section 1.1).

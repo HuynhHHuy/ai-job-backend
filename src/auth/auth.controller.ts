@@ -13,6 +13,7 @@ import {
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -54,6 +55,7 @@ export class AuthController {
   @ApiOkResponse({ standardSchema: authResponseSchema })
   @ApiUnauthorizedResponse({ description: 'INVALID_CREDENTIALS' })
   @ApiForbiddenResponse({ description: 'ACCOUNT_LOCKED' })
+  @ApiTooManyRequestsResponse({ description: 'TOO_MANY_LOGIN_ATTEMPTS' })
   async login(
     @Body({ schema: loginSchema }) body: LoginBody,
     @Req() req: Request,
