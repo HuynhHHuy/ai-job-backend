@@ -1,0 +1,46 @@
+name: Task
+description: Một task trong plan.md (mã S{sprint}-{số} hoặc BA-{số})
+title: "S?-??: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tiêu đề: `<mã task>: <tên ngắn>`, thêm mã story nếu có, ví dụ `S1-03 AUTH-02: Đăng nhập`.
+        Gắn label loại (`feat`, `fix`, `docs`, `chore`, `test`), mức ưu tiên (`prio: …`) và epic nếu có.
+  - type: input
+    id: task
+    attributes:
+      label: Mã task
+      description: Theo docs/plan.md
+      placeholder: S1-03
+    validations:
+      required: true
+  - type: input
+    id: story
+    attributes:
+      label: Story / NFR liên quan
+      placeholder: AUTH-02, NFR-09
+  - type: textarea
+    id: scope
+    attributes:
+      label: Việc cần làm
+      description: Chép từ cột Task của plan.md, bổ sung chi tiết nếu cần
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Tiêu chí xong
+      description: Các AC hoặc kiểm tra cụ thể; Definition of Done chung nằm ở mẫu PR
+      value: |
+        - [ ]
+  - type: input
+    id: estimate
+    attributes:
+      label: Ước lượng (giờ)
+      placeholder: "1.5"
+  - type: input
+    id: depends
+    attributes:
+      label: Phụ thuộc
+      placeholder: "S0-08, #12"
