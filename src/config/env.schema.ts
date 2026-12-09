@@ -28,6 +28,18 @@ export const envSchema = z.object({
       (value) => Buffer.byteLength(value, 'utf8') >= 32,
       'Cần ít nhất 32 byte',
     ),
+  // Web origins allowed by CORS and by the Origin check of the cookie
+  // endpoints (NFR-10), comma-separated: `https://app.example.com`.
+  WEB_ORIGINS: z
+    .string()
+    .default('http://localhost:3001')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.url({ protocol: /^https?$/ })).min(1)),
   // Reverse proxies in front of the API (Caddy in production: 1). Express
   // then reads the client IP from X-Forwarded-For, which the login rate
   // limit keys on. Keep 0 when nothing sits in front, or clients could

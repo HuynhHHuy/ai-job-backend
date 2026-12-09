@@ -5,7 +5,10 @@ import type { UsersRepository } from '../users/users.repository.js';
 import { AuthService } from './auth.service.js';
 import type { LoginAttemptsService } from './login-attempts.service.js';
 import { hashPassword } from './password.js';
-import type { RefreshTokensRepository } from './refresh-tokens.repository.js';
+import type {
+  RefreshTokensRepository,
+  StoredRefreshToken,
+} from './refresh-tokens.repository.js';
 import { hashRefreshToken, TokenService } from './token.service.js';
 
 const client = { ip: '203.0.113.7', userAgent: 'vitest' };
@@ -54,6 +57,9 @@ describe('AuthService', () => {
     };
     refreshTokens = {
       create: vi.fn(),
+      findByHash: vi.fn(),
+      rotate: vi.fn().mockResolvedValue(true),
+      revokeAllForUser: vi.fn(),
     };
     attempts = {
       reserve: vi.fn().mockResolvedValue(null),
@@ -200,6 +206,86 @@ describe('AuthService', () => {
         ([row]) => (row as { familyId: string }).familyId,
       );
       expect(first).not.toBe(second);
+    });
+  });
+
+  describe('refresh', () => {
+    const stored = (
+      overrides: Partial<StoredRefreshToken> = {},
+    ): StoredRefreshToken => ({
+      id: 'old-id',
+      userId: user.id,
+      familyId: 'family-1',
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      replacedById: null,
+      user,
+      ...overrides,
+    });
+
+    it('rotates within the same family', async () => {
+      refreshTokens.findByHash.mockResolvedValue(stored());
+
+      const session = await service.refresh('token', client);
+
+      expect(refreshTokens.findByHash).toHaveBeenCalledWith(
+        hashRefreshToken('token'),
+      );
+      expect(refreshTokens.rotate).toHaveBeenCalledWith(
+        'old-id',
+        expect.objectContaining({
+          familyId: 'family-1',
+          tokenHash: hashRefreshToken(session.refreshToken),
+        }),
+      );
+      expect(session.refreshToken).not.toBe('token');
+    });
+
+    it.each([
+      ['no token', undefined, null],
+      ['an unknown token', 'token', null],
+      ['an expired token', 'token', stored({ expiresAt: new Date(0) })],
+      ['a token revoked at logout', 'token', stored({ revokedAt: new Date() })],
+    ])('refuses %s without revoking other sessions', async (_c, token, row) => {
+      refreshTokens.findByHash.mockResolvedValue(row);
+
+      await expect(errorCode(service.refresh(token, client))).resolves.toBe(
+        'REFRESH_TOKEN_INVALID',
+      );
+      expect(refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
+      expect(refreshTokens.rotate).not.toHaveBeenCalled();
+    });
+
+    it('revokes every token of the user when a rotated token comes back', async () => {
+      refreshTokens.findByHash.mockResolvedValue(
+        stored({ revokedAt: new Date(), replacedById: 'new-id' }),
+      );
+
+      await expect(errorCode(service.refresh('token', client))).resolves.toBe(
+        'REFRESH_TOKEN_INVALID',
+      );
+      expect(refreshTokens.revokeAllForUser).toHaveBeenCalledWith(user.id);
+    });
+
+    it('treats losing a concurrent rotation as reuse', async () => {
+      refreshTokens.findByHash.mockResolvedValue(stored());
+      refreshTokens.rotate.mockResolvedValue(false);
+
+      await expect(errorCode(service.refresh('token', client))).resolves.toBe(
+        'REFRESH_TOKEN_INVALID',
+      );
+      expect(refreshTokens.revokeAllForUser).toHaveBeenCalledWith(user.id);
+    });
+
+    it('answers ACCOUNT_LOCKED for a locked user, keeping the token', async () => {
+      refreshTokens.findByHash.mockResolvedValue(
+        stored({ user: { ...user, status: 'LOCKED' } }),
+      );
+
+      await expect(errorCode(service.refresh('token', client))).resolves.toBe(
+        'ACCOUNT_LOCKED',
+      );
+      expect(refreshTokens.rotate).not.toHaveBeenCalled();
     });
   });
 });

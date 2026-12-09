@@ -2,7 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
-import { requestIdMiddleware } from './common/request-id.js';
+import { REQUEST_ID_HEADER, requestIdMiddleware } from './common/request-id.js';
 import type { Env } from './config/env.schema.js';
 import { createOpenApiDocument } from './openapi.js';
 
@@ -25,6 +25,19 @@ export function setupApp(app: NestExpressApplication): void {
   // Behind Caddy, req.ip is the client from X-Forwarded-For; the login rate
   // limit keys on it (architecture.md section 7).
   app.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
+  // Only the web app, with cookies (api-spec.md section 1.2, NFR-10). The
+  // frontend reads the request id and rate limit headers.
+  app.enableCors({
+    origin: config.get('WEB_ORIGINS', { infer: true }),
+    credentials: true,
+    exposedHeaders: [
+      REQUEST_ID_HEADER,
+      'Retry-After',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+    ],
+  });
 
   // Every business route lives under /api/v1; health checks stay at the root
   // for the platform and uptime probes (api-spec.md section 1.1).

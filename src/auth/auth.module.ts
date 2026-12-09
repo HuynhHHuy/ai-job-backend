@@ -8,6 +8,7 @@ import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.schemas.js';
 import { AuthService } from './auth.service.js';
+import { OriginGuard } from './guards/origin.guard.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { RefreshTokensRepository } from './refresh-tokens.repository.js';
 import { TokenService } from './token.service.js';
@@ -37,6 +38,7 @@ import { TokenService } from './token.service.js';
     TokenService,
     LoginAttemptsService,
     RefreshTokensRepository,
+    OriginGuard,
   ],
 })
 export class AuthModule {}

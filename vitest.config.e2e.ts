@@ -43,6 +43,7 @@ export default defineConfig({
       HAS_REDIS: testRedisUrl ? '1' : '',
       // Not a secret: a visibly fake test key, 32+ bytes like a real one.
       JWT_SECRET: 'change-me-'.repeat(4),
+      WEB_ORIGINS: 'http://localhost:3001',
     },
   },
 });

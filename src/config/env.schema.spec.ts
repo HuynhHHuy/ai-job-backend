@@ -13,6 +13,7 @@ describe('envSchema', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       LOG_LEVEL: 'info',
+      WEB_ORIGINS: ['http://localhost:3001'],
       TRUST_PROXY_HOPS: 0,
     });
   });
@@ -42,12 +43,23 @@ describe('envSchema', () => {
     ).toBe(true);
   });
 
+  it('splits WEB_ORIGINS on commas', () => {
+    expect(
+      envSchema.parse({
+        ...required,
+        WEB_ORIGINS: 'https://app.example.com, http://localhost:3001',
+      }).WEB_ORIGINS,
+    ).toEqual(['https://app.example.com', 'http://localhost:3001']);
+  });
+
   it.each([
     ['PORT', 'abc'],
     ['PORT', '70000'],
     ['NODE_ENV', 'staging'],
     ['LOG_LEVEL', 'verbose'],
     ['REDIS_URL', 'localhost:6379'],
+    ['WEB_ORIGINS', 'app.example.com'],
+    ['WEB_ORIGINS', ''],
     ['TRUST_PROXY_HOPS', '-1'],
   ])('rejects %s=%s', (key, value) => {
     expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(

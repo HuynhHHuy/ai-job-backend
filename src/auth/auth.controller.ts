@@ -6,6 +6,7 @@ import {
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiConflictResponse,
@@ -17,6 +18,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { AppError } from '../common/errors/app-error.js';
 import {
   authResponseSchema,
   loginSchema,
@@ -26,7 +28,12 @@ import {
   type RegisterBody,
 } from './auth.schemas.js';
 import { AuthService, type ClientInfo, type Session } from './auth.service.js';
-import { setRefreshCookie } from './refresh-cookie.js';
+import { OriginGuard } from './guards/origin.guard.js';
+import {
+  clearRefreshCookie,
+  readRefreshCookie,
+  setRefreshCookie,
+} from './refresh-cookie.js';
 
 /**
  * api-spec.md section 3.1. The refresh token travels only in the
@@ -62,6 +69,33 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponse> {
     return this.respond(res, await this.auth.login(body, clientInfo(req)));
+  }
+
+  /** AUTH-03. No body: the token comes from the cookie. */
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(OriginGuard)
+  @ApiOkResponse({ standardSchema: authResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'REFRESH_TOKEN_INVALID' })
+  @ApiForbiddenResponse({
+    description: 'ACCOUNT_LOCKED, ORIGIN_NOT_ALLOWED',
+  })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponse> {
+    try {
+      return this.respond(
+        res,
+        await this.auth.refresh(readRefreshCookie(req), clientInfo(req)),
+      );
+    } catch (error) {
+      // A refused token is dropped from the browser (api-spec.md).
+      if (error instanceof AppError && error.code === 'REFRESH_TOKEN_INVALID') {
+        clearRefreshCookie(res);
+      }
+      throw error;
+    }
   }
 
   private respond(res: Response, session: Session): AuthResponse {

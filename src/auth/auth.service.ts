@@ -17,7 +17,11 @@ import {
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { RefreshTokensRepository } from './refresh-tokens.repository.js';
-import { REFRESH_TOKEN_TTL_SECONDS, TokenService } from './token.service.js';
+import {
+  hashRefreshToken,
+  REFRESH_TOKEN_TTL_SECONDS,
+  TokenService,
+} from './token.service.js';
 
 /** Who is calling, stored with each refresh token. */
 export interface ClientInfo {
@@ -32,7 +36,7 @@ export interface Session extends AuthResponse {
 }
 
 /**
- * Registration and sign-in (AUTH-01, AUTH-02,
+ * Registration, sign-in and refresh (AUTH-01 to AUTH-03,
  * architecture.md section 5.4, ADR-006). Throws `AppError`; knows nothing of
  * HTTP or cookies.
  */
@@ -105,6 +109,49 @@ export class AuthService {
 
     await this.loginAttempts.reset(client.ip, body.email);
     return this.startSession(user, randomUUID(), client);
+  }
+
+  /**
+   * AUTH-03: spends the refresh token and issues the next one of its family.
+   * A token that was already rotated is a stolen copy or a stale tab: every
+   * session of the user ends (AC2, api-spec.md OQ-01).
+   */
+  async refresh(
+    refreshToken: string | undefined,
+    client: ClientInfo,
+  ): Promise<Session> {
+    if (!refreshToken) {
+      throw AuthErrors.refreshTokenInvalid();
+    }
+    const stored = await this.refreshTokens.findByHash(
+      hashRefreshToken(refreshToken),
+    );
+    if (!stored) {
+      throw AuthErrors.refreshTokenInvalid();
+    }
+    if (stored.revokedAt) {
+      if (stored.replacedById) {
+        await this.refreshTokens.revokeAllForUser(stored.userId);
+      }
+      throw AuthErrors.refreshTokenInvalid();
+    }
+    if (stored.expiresAt <= new Date()) {
+      throw AuthErrors.refreshTokenInvalid();
+    }
+    if (stored.user.status === 'LOCKED') {
+      throw AuthErrors.accountLocked();
+    }
+
+    const next = this.tokens.newRefreshToken();
+    const rotated = await this.refreshTokens.rotate(stored.id, {
+      ...this.refreshTokenRow(stored.userId, stored.familyId, client),
+      tokenHash: next.tokenHash,
+    });
+    if (!rotated) {
+      await this.refreshTokens.revokeAllForUser(stored.userId);
+      throw AuthErrors.refreshTokenInvalid();
+    }
+    return this.session(stored.user, next.token);
   }
 
   /** A new family: one sign-in (or registration). */

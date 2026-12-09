@@ -7,6 +7,7 @@ import { hashRefreshToken } from '../src/auth/token.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { setupApp } from '../src/setup-app.js';
 
+const ORIGIN = 'http://localhost:3001';
 const PASSWORD = 'matkhau123';
 
 /** The `__Secure-refresh` cookie of a response: its value and attributes. */
@@ -60,6 +61,13 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
 
     const login = (email: string, password = PASSWORD) =>
       request(http).post('/api/v1/auth/login').send({ email, password });
+
+    const refresh = (token?: string) => {
+      const req = request(http)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', ORIGIN);
+      return token ? req.set('Cookie', `__Secure-refresh=${token}`) : req;
+    };
 
     beforeAll(async () => {
       const moduleRef = await Test.createTestingModule({
@@ -263,6 +271,116 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
         expect(statuses.filter((s) => s === 401)).toHaveLength(5);
         expect(statuses.filter((s) => s === 429)).toHaveLength(7);
       });
+    });
+
+    describe('POST /auth/refresh (S1-06, AUTH-03)', () => {
+      it('rotates: new cookie and access token, old token revoked in the same family', async () => {
+        const first = refreshCookie(await register().expect(201)).value;
+
+        const res = await refresh(first).expect(200);
+
+        const second = refreshCookie(res).value;
+        expect(second).not.toBe(first);
+        expect(res.body).toMatchObject({
+          expiresIn: 900,
+          user: { role: 'CANDIDATE' },
+        });
+
+        const old = await prisma.refreshToken.findUniqueOrThrow({
+          where: { tokenHash: hashRefreshToken(first) },
+          include: { replacedBy: true },
+        });
+        expect(old.revokedAt).not.toBeNull();
+        expect(old.replacedBy?.tokenHash).toBe(hashRefreshToken(second));
+        expect(old.replacedBy?.familyId).toBe(old.familyId);
+      });
+
+      it('on reuse of a rotated token, revokes every session of the user (AC2, OQ-01)', async () => {
+        const email = newEmail();
+        const first = refreshCookie(
+          await register({ email }).expect(201),
+        ).value;
+        const otherDevice = refreshCookie(await login(email).expect(200)).value;
+        const second = refreshCookie(await refresh(first).expect(200)).value;
+
+        const res = await refresh(first).expect(401);
+
+        expect(res.body.code).toBe('REFRESH_TOKEN_INVALID');
+        expect(refreshCookie(res)).toMatchObject({ value: '' });
+        expect(refreshCookie(res).attributes).toMatch(/Max-Age=0/);
+        await refresh(second).expect(401);
+        await refresh(otherDevice).expect(401);
+        const { id } = await prisma.user.findUniqueOrThrow({
+          where: { email },
+        });
+        await expect(
+          prisma.refreshToken.count({ where: { userId: id, revokedAt: null } }),
+        ).resolves.toBe(0);
+      });
+
+      it('lets only one of two concurrent refreshes with the same token win', async () => {
+        const token = refreshCookie(await register().expect(201)).value;
+
+        const statuses = (
+          await Promise.all([refresh(token), refresh(token)])
+        ).map((res) => res.status);
+
+        expect(statuses).toContain(401);
+      });
+
+      it.each([
+        ['no cookie', undefined],
+        ['an unknown token', 'x'.repeat(43)],
+      ])('answers 401 and clears the cookie with %s', async (_case, token) => {
+        const res = await refresh(token).expect(401);
+        expect(res.body.code).toBe('REFRESH_TOKEN_INVALID');
+        expect(refreshCookie(res).attributes).toMatch(/Max-Age=0/);
+      });
+
+      it('answers 401 for an expired token', async () => {
+        const token = refreshCookie(await register().expect(201)).value;
+        await prisma.refreshToken.update({
+          where: { tokenHash: hashRefreshToken(token) },
+          data: { expiresAt: new Date(Date.now() - 1000) },
+        });
+
+        await refresh(token).expect(401);
+      });
+
+      it('answers 403 ACCOUNT_LOCKED for a locked account', async () => {
+        const email = newEmail();
+        const token = refreshCookie(
+          await register({ email }).expect(201),
+        ).value;
+        await prisma.user.update({
+          where: { email },
+          data: { status: 'LOCKED' },
+        });
+
+        const res = await refresh(token).expect(403);
+        expect(res.body.code).toBe('ACCOUNT_LOCKED');
+      });
+
+      it.each([
+        ['without Origin', undefined],
+        ['from another site', 'https://evil.example.com'],
+      ])(
+        'answers 403 ORIGIN_NOT_ALLOWED %s (NFR-10, OQ-05)',
+        async (_case, origin) => {
+          const token = refreshCookie(await register().expect(201)).value;
+          const req = request(http)
+            .post('/api/v1/auth/refresh')
+            .set('Cookie', `__Secure-refresh=${token}`);
+
+          const res = await (origin ? req.set('Origin', origin) : req).expect(
+            403,
+          );
+
+          expect(res.body.code).toBe('ORIGIN_NOT_ALLOWED');
+          // The token was not spent.
+          await refresh(token).expect(200);
+        },
+      );
     });
   },
 );

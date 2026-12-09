@@ -29,4 +29,16 @@ export const AuthErrors = {
       'Bạn đã đăng nhập sai quá nhiều lần, vui lòng thử lại sau',
       { headers: { 'Retry-After': String(retryAfterSeconds) } },
     ),
+  refreshTokenInvalid: () =>
+    new AppError(
+      HttpStatus.UNAUTHORIZED,
+      'REFRESH_TOKEN_INVALID',
+      'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại',
+    ),
+  originNotAllowed: () =>
+    new AppError(
+      HttpStatus.FORBIDDEN,
+      'ORIGIN_NOT_ALLOWED',
+      'Yêu cầu không đến từ trang web được phép',
+    ),
 };

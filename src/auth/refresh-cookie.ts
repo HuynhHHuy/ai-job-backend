@@ -1,4 +1,4 @@
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { REFRESH_TOKEN_TTL_SECONDS } from './token.service.js';
 
 /**
@@ -21,4 +21,21 @@ export function setRefreshCookie(res: Response, token: string): void {
     ...OPTIONS,
     maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
   });
+}
+
+/** `Max-Age=0`: the browser drops the cookie. */
+export function clearRefreshCookie(res: Response): void {
+  res.cookie(REFRESH_COOKIE, '', { ...OPTIONS, maxAge: 0 });
+}
+
+/** Reads the cookie from the header; the app has no cookie parser. */
+export function readRefreshCookie(req: Request): string | undefined {
+  for (const pair of req.headers.cookie?.split(';') ?? []) {
+    const index = pair.indexOf('=');
+    if (index > 0 && pair.slice(0, index).trim() === REFRESH_COOKIE) {
+      const value = pair.slice(index + 1).trim();
+      return value === '' ? undefined : value;
+    }
+  }
+  return undefined;
 }
