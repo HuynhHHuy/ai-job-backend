@@ -1,7 +1,10 @@
+import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
-import { requestIdMiddleware } from './common/request-id.js';
+import { REQUEST_ID_HEADER, requestIdMiddleware } from './common/request-id.js';
+import type { Env } from './config/env.schema.js';
+import { createOpenApiDocument } from './openapi.js';
 
 export const API_PREFIX = 'api/v1';
 export const DOCS_PATH = 'api/docs';
@@ -18,6 +21,24 @@ export function setupApp(app: NestExpressApplication): void {
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
 
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  // Behind Caddy, req.ip is the client from X-Forwarded-For; the login rate
+  // limit keys on it (architecture.md section 7).
+  app.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
+  // Only the web app, with cookies (api-spec.md section 1.2, NFR-10). The
+  // frontend reads the request id and rate limit headers.
+  app.enableCors({
+    origin: config.get('WEB_ORIGINS', { infer: true }),
+    credentials: true,
+    exposedHeaders: [
+      REQUEST_ID_HEADER,
+      'Retry-After',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+    ],
+  });
+
   // Every business route lives under /api/v1; health checks stay at the root
   // for the platform and uptime probes (api-spec.md section 1.1).
   app.setGlobalPrefix(API_PREFIX, { exclude: ['health', 'health/ready'] });
@@ -25,15 +46,6 @@ export function setupApp(app: NestExpressApplication): void {
   // JSON bodies over 1 MB answer 413 PAYLOAD_TOO_LARGE (api-spec.md section 1.7).
   app.useBodyParser('json', { limit: '1mb' });
 
-  const document = () =>
-    SwaggerModule.createDocument(
-      app,
-      new DocumentBuilder()
-        .setTitle('AI Job Platform API')
-        .setVersion('v1')
-        .addBearerAuth()
-        .build(),
-    );
   // Swagger UI at /api/docs, document at /api/docs-json.
-  SwaggerModule.setup(DOCS_PATH, app, document);
+  SwaggerModule.setup(DOCS_PATH, app, () => createOpenApiDocument(app));
 }

@@ -63,6 +63,9 @@ export class HttpErrorFilter implements ExceptionFilter {
     const requestId = req.id ?? (typeof header === 'string' ? header : '');
 
     const body = this.toBody(exception, requestId);
+    if (exception instanceof AppError) {
+      res.set(exception.headers);
+    }
     if (body.statusCode >= 500) {
       this.logger.error({ err: exception }, 'Unhandled error');
     }

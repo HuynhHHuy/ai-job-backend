@@ -104,10 +104,11 @@ pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://loc
 | `pnpm start:dev` | Chạy API ở chế độ watch |
 | `pnpm build` | Build ra `dist/` |
 | `pnpm start:prod` | Chạy bản build |
+| `pnpm openapi:export` | Ghi tài liệu OpenAPI ra `openapi.json` (frontend sinh client từ file này); chạy từ `dist/` nên cần `pnpm build` trước. Sửa endpoint thì chạy lại và commit file: CI và `pnpm test:e2e` báo lỗi nếu file lệch với code |
 | `pnpm lint` | Lint bằng oxlint |
 | `pnpm format` | Format bằng Prettier |
 | `pnpm test` | Unit test |
-| `pnpm test:e2e` | E2E test trên DB test riêng `TEST_DATABASE_URL` (tên phải kết thúc bằng `_test`, xem `.env.example`); tự chạy `prisma migrate deploy` trước và xoá dữ liệu mọi bảng (`TRUNCATE`) trước mỗi file. Thiếu biến này thì bỏ qua test cần DB, trừ trên CI |
+| `pnpm test:e2e` | E2E test trên DB test riêng `TEST_DATABASE_URL` (tên phải kết thúc bằng `_test`) và Redis DB riêng `TEST_REDIS_URL` (xem `.env.example`); tự chạy `prisma migrate deploy` trước, xoá dữ liệu mọi bảng (`TRUNCATE`) và Redis DB đó (`FLUSHDB`) trước mỗi file. Thiếu biến thì bỏ qua test cần DB/Redis, trừ trên CI |
 | `pnpm prisma:migrate` | Tạo và áp migration mới khi sửa `prisma/schema.prisma` (`prisma migrate dev`) |
 | `pnpm prisma:deploy` | Áp các migration đã có (`prisma migrate deploy`) |
 | `pnpm prisma:generate` | Sinh lại Prisma Client vào `src/generated/prisma` (Prisma 7 không tự sinh khi migrate) |

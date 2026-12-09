@@ -1,29 +1,55 @@
 import { envSchema } from './env.schema.js';
 
 describe('envSchema', () => {
-  const DATABASE_URL = 'postgresql://u:p@localhost:5432/db';
+  const required = {
+    DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+    REDIS_URL: 'redis://localhost:6379',
+    JWT_SECRET: 'x'.repeat(32),
+  };
 
   it('applies defaults when optional variables are missing', () => {
-    expect(envSchema.parse({ DATABASE_URL })).toEqual({
+    expect(envSchema.parse(required)).toEqual({
+      ...required,
       NODE_ENV: 'development',
       PORT: 3000,
       LOG_LEVEL: 'info',
-      DATABASE_URL,
+      WEB_ORIGINS: ['http://localhost:3001'],
+      TRUST_PROXY_HOPS: 0,
     });
   });
 
   it('coerces PORT from a string', () => {
-    expect(envSchema.parse({ DATABASE_URL, PORT: '8080' }).PORT).toBe(8080);
+    expect(envSchema.parse({ ...required, PORT: '8080' }).PORT).toBe(8080);
   });
 
   it('requires DATABASE_URL to be a postgres connection string', () => {
-    expect(envSchema.safeParse({}).success).toBe(false);
-    expect(envSchema.safeParse({ DATABASE_URL: 'mysql://x' }).success).toBe(
-      false,
-    );
-    expect(envSchema.safeParse({ DATABASE_URL: 'postgres://x' }).success).toBe(
-      true,
-    );
+    const { DATABASE_URL: _, ...rest } = required;
+    expect(envSchema.safeParse(rest).success).toBe(false);
+    expect(
+      envSchema.safeParse({ ...rest, DATABASE_URL: 'mysql://x' }).success,
+    ).toBe(false);
+    expect(
+      envSchema.safeParse({ ...rest, DATABASE_URL: 'postgres://x' }).success,
+    ).toBe(true);
+  });
+
+  it('requires a JWT_SECRET of at least 32 bytes (NFR-06)', () => {
+    expect(
+      envSchema.safeParse({ ...required, JWT_SECRET: 'x'.repeat(31) }).success,
+    ).toBe(false);
+    // Counted in bytes: 16 two-byte characters are enough.
+    expect(
+      envSchema.safeParse({ ...required, JWT_SECRET: 'ă'.repeat(16) }).success,
+    ).toBe(true);
+  });
+
+  it('splits WEB_ORIGINS on commas', () => {
+    expect(
+      envSchema.parse({
+        ...required,
+        WEB_ORIGINS: 'https://app.example.com, http://localhost:3001',
+      }).WEB_ORIGINS,
+    ).toEqual(['https://app.example.com', 'http://localhost:3001']);
   });
 
   it.each([
@@ -31,8 +57,12 @@ describe('envSchema', () => {
     ['PORT', '70000'],
     ['NODE_ENV', 'staging'],
     ['LOG_LEVEL', 'verbose'],
+    ['REDIS_URL', 'localhost:6379'],
+    ['WEB_ORIGINS', 'app.example.com'],
+    ['WEB_ORIGINS', ''],
+    ['TRUST_PROXY_HOPS', '-1'],
   ])('rejects %s=%s', (key, value) => {
-    expect(envSchema.safeParse({ DATABASE_URL, [key]: value }).success).toBe(
+    expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(
       false,
     );
   });

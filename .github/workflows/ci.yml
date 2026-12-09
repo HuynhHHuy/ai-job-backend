@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Real Postgres and Redis for e2e tests (test-plan.md section 3.1), the
-    # same images as ai-job-infra. Redis is unused until S3 (queues).
+    # same images as ai-job-infra. Redis holds the login failure counters.
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -45,6 +45,7 @@ jobs:
     env:
       # Throwaway credentials of the service container above, not a secret.
       TEST_DATABASE_URL: postgresql://aijob:aijob@localhost:5432/aijob_test?schema=public
+      TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v7
 
@@ -75,6 +76,17 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # openapi.json is committed for the frontend's client (ADR-014): fail
+      # when it does not match the code (S1-02, NFR-15).
+      - name: Check openapi.json is up to date
+        run: |
+          pnpm openapi:export
+          if [ -n "$(git status --porcelain -- openapi.json)" ]; then
+            git diff -- openapi.json
+            echo "::error file=openapi.json::openapi.json chưa cập nhật. Chạy 'pnpm build && pnpm openapi:export' rồi commit."
+            exit 1
+          fi
 
   secrets:
     name: Secret scan (gitleaks)

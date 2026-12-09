@@ -93,13 +93,13 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
 | S1-01 | ~~Schema `users`, `refresh_tokens`, `audit_logs` + migration; seed 1 admin~~ **Xong 09/12** | BE | erd.md | 1.5 | S0-08 |
-| S1-02 | Swagger tại `/api/docs`; script xuất `openapi.json`, CI kiểm tra file đã cập nhật | BE | NFR-15 | 1.5 | |
-| S1-03 | Đăng ký (hash argon2, chặn tự đăng ký ADMIN) | BE | AUTH-01 | 2 | S1-01 |
-| S1-04 | Đăng nhập + phát access/refresh token | BE | AUTH-02 | 2 | S1-03 |
-| S1-05 | Rate limit đăng nhập: bộ đếm Redis cho lần sai (5 lần/15 phút theo IP + email, xoá khi đăng nhập đúng) | BE | AUTH-02 AC4, NFR-09 | 1.5 | S1-04 |
-| S1-06 | Refresh token rotation theo family; phát hiện dùng lại thì thu hồi mọi refresh token của user (api-spec OQ-01) | BE | AUTH-03 | 3 | S1-04 |
-| S1-07 | Đăng xuất | BE | AUTH-04 | 0.5 | S1-06 |
-| S1-08 | Guard JWT global + `@Public()`, guard `@Roles()`, `GET /me` | BE | AUTH-05 | 2 | S1-04 |
+| S1-02 | ~~Swagger tại `/api/docs`; script xuất `openapi.json`, CI kiểm tra file đã cập nhật~~ **Xong 09/12** | BE | NFR-15 | 1.5 | |
+| S1-03 | ~~Đăng ký (hash argon2, chặn tự đăng ký ADMIN)~~ **Xong 09/12** | BE | AUTH-01 | 2 | S1-01 |
+| S1-04 | ~~Đăng nhập + phát access/refresh token~~ **Xong 09/12** | BE | AUTH-02 | 2 | S1-03 |
+| S1-05 | ~~Rate limit đăng nhập: bộ đếm Redis cho lần sai (5 lần/15 phút theo IP + email, xoá khi đăng nhập đúng)~~ **Xong 09/12** | BE | AUTH-02 AC4, NFR-09 | 1.5 | S1-04 |
+| S1-06 | ~~Refresh token rotation theo family; phát hiện dùng lại thì thu hồi mọi refresh token của user (api-spec OQ-01)~~ **Xong 09/12** | BE | AUTH-03 | 3 | S1-04 |
+| S1-07 | ~~Đăng xuất~~ **Xong 09/12** | BE | AUTH-04 | 0.5 | S1-06 |
+| S1-08 | ~~Guard JWT global + `@Public()`, guard `@Roles()`, `GET /me`~~ **Xong 09/12** | BE | AUTH-05 | 2 | S1-04 |
 | S1-09 | Dockerfile nhiều tầng cho backend (một image, chạy được API hoặc worker) | BE | | 1.5 | |
 | S1-10 | Mua tên miền, thuê VPS (2 GB RAM), tạo Postgres pgvector trên Neon/Supabase; `docker-compose.prod.yml` + `Caddyfile` (HTTPS `api.<domain>`, Redis `noeviction` + AOF) trong infra; deploy API; CD qua GitHub Actions: build image → GHCR → SSH chạy `migrate deploy` rồi `compose up` | BE INF | NFR-16, NFR-17, ADR-012 | 4 | S1-09 |
 | | | | **Tổng** | **19.5** | |

@@ -8,6 +8,8 @@ export interface AppErrorOptions {
   details?: ErrorDetail[];
   /** Machine-readable data for codes that define it, e.g. `{ currentStatus }`. */
   meta?: Record<string, unknown>;
+  /** Response headers sent with the error, e.g. `Retry-After` on a 429. */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -18,6 +20,7 @@ export interface AppErrorOptions {
 export class AppError extends Error {
   readonly details: ErrorDetail[];
   readonly meta?: Record<string, unknown>;
+  readonly headers: Record<string, string>;
 
   constructor(
     readonly status: number,
@@ -29,5 +32,6 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.details = options.details ?? [];
     this.meta = options.meta;
+    this.headers = options.headers ?? {};
   }
 }
