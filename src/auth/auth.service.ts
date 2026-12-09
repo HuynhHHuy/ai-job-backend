@@ -1,0 +1,104 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
+import {
+  toUserResponse,
+  type UserResponse,
+  type UserRow,
+} from '../users/user.schema.js';
+import { UsersRepository } from '../users/users.repository.js';
+import { AuthErrors } from './auth.errors.js';
+import {
+  ACCESS_TOKEN_TTL_SECONDS,
+  type AuthResponse,
+  type RegisterBody,
+} from './auth.schemas.js';
+import { hashPassword } from './password.js';
+import { RefreshTokensRepository } from './refresh-tokens.repository.js';
+import { REFRESH_TOKEN_TTL_SECONDS, TokenService } from './token.service.js';
+
+/** Who is calling, stored with each refresh token. */
+export interface ClientInfo {
+  /** Null when the socket closed before the address was read. */
+  ip: string | null;
+  userAgent: string | null;
+}
+
+/** The response body, plus the refresh token the controller puts in the cookie. */
+export interface Session extends AuthResponse {
+  refreshToken: string;
+}
+
+/**
+ * Registration (AUTH-01, architecture.md section 5.4, ADR-006). Throws `AppError`; knows nothing of
+ * HTTP or cookies.
+ */
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly users: UsersRepository,
+    private readonly refreshTokens: RefreshTokensRepository,
+    private readonly tokens: TokenService,
+  ) {}
+
+  /** AUTH-01: creates the account and signs it in (AC5). */
+  async register(body: RegisterBody, client: ClientInfo): Promise<Session> {
+    let user: UserRow;
+    try {
+      user = await this.users.create({
+        email: body.email,
+        passwordHash: await hashPassword(body.password),
+        role: body.role,
+        fullName: body.fullName,
+      });
+    } catch (error) {
+      // users.email is unique as citext: any case of a taken email (AC2).
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw AuthErrors.emailAlreadyExists();
+      }
+      throw error;
+    }
+    return this.startSession(user, randomUUID(), client);
+  }
+
+  /** A new family: one sign-in (or registration). */
+  private async startSession(
+    user: UserRow,
+    familyId: string,
+    client: ClientInfo,
+  ): Promise<Session> {
+    const { token, tokenHash } = this.tokens.newRefreshToken();
+    await this.refreshTokens.create({
+      ...this.refreshTokenRow(user.id, familyId, client),
+      tokenHash,
+    });
+    return this.session(user, token);
+  }
+
+  private refreshTokenRow(
+    userId: string,
+    familyId: string,
+    client: ClientInfo,
+  ) {
+    return {
+      userId,
+      familyId,
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000),
+      ip: client.ip,
+      userAgent: client.userAgent,
+    };
+  }
+
+  private async session(user: UserRow, refreshToken: string): Promise<Session> {
+    const response: UserResponse = toUserResponse(user);
+    return {
+      accessToken: await this.tokens.signAccessToken(user),
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      user: response,
+      refreshToken,
+    };
+  }
+}

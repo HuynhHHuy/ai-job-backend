@@ -1,16 +1,12 @@
 import { z } from 'zod';
+import { passwordSchema } from '../auth/auth.schemas.js';
 import { hashPassword } from '../auth/password.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 
 /** Same rules as registration (api-spec.md, RegisterBody). */
 export const seedAdminSchema = z.object({
   SEED_ADMIN_EMAIL: z.email().max(254),
-  SEED_ADMIN_PASSWORD: z
-    .string()
-    .min(8)
-    .max(72)
-    .regex(/\p{L}/u, 'Cần ít nhất 1 chữ cái')
-    .regex(/\d/, 'Cần ít nhất 1 chữ số'),
+  SEED_ADMIN_PASSWORD: passwordSchema,
   SEED_ADMIN_NAME: z.string().trim().min(2).max(100).default('Quản trị viên'),
 });
 

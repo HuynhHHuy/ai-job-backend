@@ -37,6 +37,8 @@ export default defineConfig({
       DATABASE_URL:
         testDatabaseUrl ?? 'postgresql://placeholder@localhost:1/none',
       HAS_DATABASE: testDatabaseUrl ? '1' : '',
+      // Not a secret: a visibly fake test key, 32+ bytes like a real one.
+      JWT_SECRET: 'change-me-'.repeat(4),
     },
   },
 });

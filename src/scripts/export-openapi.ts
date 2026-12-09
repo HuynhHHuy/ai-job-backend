@@ -8,12 +8,15 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
  * from (ADR-014). CI runs it and fails when the committed file differs
  * (S1-02, NFR-15).
  *
- * The app is created but never listens and the database is never reached
- * (it connects on the first query), so a placeholder stands in for
- * DATABASE_URL when it isn't set (CI has none). Variables are set before
- * AppModule is imported, because ConfigModule validates them then.
+ * The app is created but never listens: the database and Redis are never
+ * reached (both connect on the first query) and no token is signed, so
+ * placeholders stand in for the required variables that aren't set (CI has
+ * none). Variables are set before AppModule is imported, because
+ * ConfigModule validates them then.
  */
 process.env.DATABASE_URL ??= 'postgresql://placeholder@localhost:1/none';
+// Not a secret: 32+ bytes only to pass validation; nothing is signed with it.
+process.env.JWT_SECRET ??= 'placeholder-'.repeat(4);
 process.env.LOG_LEVEL = 'silent';
 
 const { NestFactory } = await import('@nestjs/core');

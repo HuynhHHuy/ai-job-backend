@@ -17,6 +17,14 @@ export const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, 'Phải là chuỗi kết nối postgresql://'),
+  // Signs access tokens (HS256). At least 32 bytes (NFR-06): generate with
+  // `openssl rand -base64 32`; never pad or hash a shorter one.
+  JWT_SECRET: z
+    .string()
+    .refine(
+      (value) => Buffer.byteLength(value, 'utf8') >= 32,
+      'Cần ít nhất 32 byte',
+    ),
 });
 
 export type Env = z.infer<typeof envSchema>;
