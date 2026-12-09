@@ -8,5 +8,13 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // `pnpm test:cov`: coverage of services and queue processors, where the
+    // business rules live (test-plan.md OQ-T4). Reported in CI; a 70% gate
+    // starts at S9-01.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.service.ts', 'src/**/*.processor.ts'],
+      reporter: ['text', 'json-summary'],
+    },
   },
 });
