@@ -78,7 +78,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S0-03 | ~~Viết các file ADR từ bảng ADR (architecture.md mục 10) vào `docs/adr/` của repo tương ứng~~ **Xong 08/12** | DOC | | 1.5 | S0-01 |
 | S0-04 | ~~Viết `test-plan.md`~~ **Xong 08/12** | DOC | NFR-13 | 1.5 | |
 | S0-05 | ~~GitHub Project (board Backlog/Todo/Doing/Review/Done), label, mẫu issue và PR~~ **Xong 09/12** | INF | | 1.5 | |
-| S0-06 | Thêm bước quét secret (gitleaks) vào CI cả 3 repo; bật Dependabot | BE FE INF | NFR-08 | 1 | |
+| S0-06 | ~~Thêm bước quét secret (gitleaks) vào CI cả 3 repo; bật Dependabot~~ **Xong 09/12** | BE FE INF | NFR-08 | 1 | |
 | S0-07 | Khung backend: module `config` (validate env bằng Zod), logger pino + `requestId`, tiền tố `/api/v1`, exception filter + định dạng lỗi chung; thử sinh Swagger từ schema Zod (chọn `@nestjs/swagger` + Standard Schema hoặc `nestjs-zod`) | BE | NFR-12, NFR-15 | 4 | |
 | S0-08 | Prisma: cài đặt, migration đầu tiên bật `citext`, `pg_trgm`, `vector`; module `prisma` | BE | erd.md | 2 | S0-07 |
 | S0-09 | Module `health` (`@nestjs/terminus`): `/health`, `/health/ready` (DB); Redis và storage thêm ở S3-01, S3-05 | BE | NFR-12 | 1 | S0-08 |
