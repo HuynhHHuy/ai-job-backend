@@ -106,11 +106,11 @@ pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://loc
 | `pnpm lint` | Lint bằng oxlint |
 | `pnpm format` | Format bằng Prettier |
 | `pnpm test` | Unit test |
-| `pnpm test:e2e` | E2E test (test cần DB chỉ chạy khi có `DATABASE_URL`, ví dụ từ `.env`) |
+| `pnpm test:e2e` | E2E test trên DB test riêng `TEST_DATABASE_URL` (tên phải kết thúc bằng `_test`, xem `.env.example`); tự chạy `prisma migrate deploy` trước. Thiếu biến này thì bỏ qua test cần DB, trừ trên CI |
 | `pnpm prisma:migrate` | Tạo và áp migration mới khi sửa `prisma/schema.prisma` (`prisma migrate dev`) |
 | `pnpm prisma:deploy` | Áp các migration đã có (`prisma migrate deploy`) |
 | `pnpm prisma:generate` | Sinh lại Prisma Client vào `src/generated/prisma` (Prisma 7 không tự sinh khi migrate) |
-| `pnpm test:cov` | Test kèm coverage |
+| `pnpm test:cov` | Unit test kèm coverage của `*.service.ts`, `*.processor.ts` (CI báo số, chưa chặn merge) |
 
 ## Cấu trúc thư mục
 
