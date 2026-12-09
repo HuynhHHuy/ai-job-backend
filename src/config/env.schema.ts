@@ -14,6 +14,9 @@ export const envSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+  DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, 'Phải là chuỗi kết nối postgresql://'),
 });
 
 export type Env = z.infer<typeof envSchema>;

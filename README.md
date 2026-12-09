@@ -90,8 +90,9 @@ cd ai-job-infra && cp .env.example .env && docker compose up -d
 
 # 2. Cài và chạy backend
 cd ../ai-job-backend
-pnpm install
+pnpm install          # postinstall chạy `prisma generate`
 cp .env.example .env  # biến môi trường được validate lúc khởi động (src/config/env.schema.ts)
+pnpm prisma:deploy    # áp các migration vào Postgres local
 pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://localhost:3000/api/docs
 ```
 
@@ -105,7 +106,10 @@ pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://loc
 | `pnpm lint` | Lint bằng oxlint |
 | `pnpm format` | Format bằng Prettier |
 | `pnpm test` | Unit test |
-| `pnpm test:e2e` | E2E test |
+| `pnpm test:e2e` | E2E test (test cần DB chỉ chạy khi có `DATABASE_URL`, ví dụ từ `.env`) |
+| `pnpm prisma:migrate` | Tạo và áp migration mới khi sửa `prisma/schema.prisma` (`prisma migrate dev`) |
+| `pnpm prisma:deploy` | Áp các migration đã có (`prisma migrate deploy`) |
+| `pnpm prisma:generate` | Sinh lại Prisma Client vào `src/generated/prisma` (Prisma 7 không tự sinh khi migrate) |
 | `pnpm test:cov` | Test kèm coverage |
 
 ## Cấu trúc thư mục

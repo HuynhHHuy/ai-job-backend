@@ -1,3 +1,6 @@
 allowBuilds:
-  # Telemetry postinstall of swagger-ui-dist (via @nestjs/swagger); not needed
+  # Downloads the schema engine used by `prisma migrate`.
+  '@prisma/engines': true
+  prisma: true
+  # Telemetry postinstall of swagger-ui-dist (via @nestjs/swagger); not needed.
   '@scarf/scarf': false
