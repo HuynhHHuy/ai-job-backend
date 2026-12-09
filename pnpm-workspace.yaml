@@ -4,3 +4,6 @@ allowBuilds:
   prisma: true
   # Telemetry postinstall of swagger-ui-dist (via @nestjs/swagger); not needed.
   '@scarf/scarf': false
+  # Ships prebuilt binaries (win32, linux glibc/musl); its install script
+  # only compiles from source when none fits.
+  argon2: false

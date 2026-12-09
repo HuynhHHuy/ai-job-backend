@@ -1,6 +1,6 @@
 # ERD: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.4 (khớp api-spec.md mục 5.0: cột `ai_error_code`, `match_result.jobContentHash`, thu hồi refresh token theo user, `deadline` ≥ hôm nay) · Trạng thái: chờ duyệt · Liên quan: [requirements.md](requirements.md), [architecture.md](architecture.md)
+Ngày: 2026-12-09 · Phiên bản: 0.5 (khớp migration S1-01: `refresh_tokens.replaced_by_id` dùng `SET NULL`, độ dài `users.full_name` kiểm tra ở API) · Trạng thái: chờ duyệt · Liên quan: [requirements.md](requirements.md), [architecture.md](architecture.md)
 
 CSDL: PostgreSQL 17 + extension `vector` (pgvector) và `pg_trgm`. Schema quản lý bằng Prisma migration; cột `vector` và index HNSW tạo bằng SQL thô trong migration.
 
@@ -215,7 +215,7 @@ Cột lỗi AI ở `cvs`, `applications`, `cv_suggestions`: khi `ai_status = FAI
 | `password_hash` | not null | argon2id; không bao giờ select ra API |
 | `role` | not null | Không đổi sau khi tạo (BR-01) |
 | `status` | default `ACTIVE` | |
-| `full_name` | not null, 2–100 ký tự | |
+| `full_name` | not null; 2–100 ký tự kiểm tra ở API (Zod) | |
 | `phone` | null | |
 
 ### refresh_tokens
@@ -342,7 +342,7 @@ Danh sách ứng viên **không chụp lại** lúc tạo link: mỗi lần mở
 | Application | Không xoá; ứng viên rút đơn → `WITHDRAWN` |
 | Shortlist share | Không xoá; thu hồi bằng `revoked_at`; bản ghi hết hạn quá 90 ngày được xoá định kỳ |
 
-Khoá ngoại dùng `ON DELETE RESTRICT` mặc định; riêng `refresh_tokens.user_id` và `cv_suggestions.cv_id` dùng `CASCADE`.
+Khoá ngoại dùng `ON DELETE RESTRICT` mặc định; riêng `refresh_tokens.user_id` và `cv_suggestions.cv_id` dùng `CASCADE`, còn `refresh_tokens.replaced_by_id` dùng `SET NULL`: job dọn token hết hạn xoá được token đang được token khác trỏ tới, chỉ mất liên kết truy vết rotation.
 
 ## 5. Lưu ý về embedding
 
