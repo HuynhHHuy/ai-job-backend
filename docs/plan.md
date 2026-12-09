@@ -92,7 +92,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
-| S1-01 | Schema `users`, `refresh_tokens`, `audit_logs` + migration; seed 1 admin | BE | erd.md | 1.5 | S0-08 |
+| S1-01 | ~~Schema `users`, `refresh_tokens`, `audit_logs` + migration; seed 1 admin~~ **Xong 09/12** | BE | erd.md | 1.5 | S0-08 |
 | S1-02 | Swagger tại `/api/docs`; script xuất `openapi.json`, CI kiểm tra file đã cập nhật | BE | NFR-15 | 1.5 | |
 | S1-03 | Đăng ký (hash argon2, chặn tự đăng ký ADMIN) | BE | AUTH-01 | 2 | S1-01 |
 | S1-04 | Đăng nhập + phát access/refresh token | BE | AUTH-02 | 2 | S1-03 |

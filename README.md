@@ -93,6 +93,7 @@ cd ../ai-job-backend
 pnpm install          # postinstall chạy `prisma generate`
 cp .env.example .env  # biến môi trường được validate lúc khởi động (src/config/env.schema.ts)
 pnpm prisma:deploy    # áp các migration vào Postgres local
+pnpm build && pnpm prisma:seed  # tạo tài khoản admin từ SEED_ADMIN_* trong .env
 pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://localhost:3000/api/docs
 ```
 
@@ -106,10 +107,11 @@ pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://loc
 | `pnpm lint` | Lint bằng oxlint |
 | `pnpm format` | Format bằng Prettier |
 | `pnpm test` | Unit test |
-| `pnpm test:e2e` | E2E test trên DB test riêng `TEST_DATABASE_URL` (tên phải kết thúc bằng `_test`, xem `.env.example`); tự chạy `prisma migrate deploy` trước. Thiếu biến này thì bỏ qua test cần DB, trừ trên CI |
+| `pnpm test:e2e` | E2E test trên DB test riêng `TEST_DATABASE_URL` (tên phải kết thúc bằng `_test`, xem `.env.example`); tự chạy `prisma migrate deploy` trước và xoá dữ liệu mọi bảng (`TRUNCATE`) trước mỗi file. Thiếu biến này thì bỏ qua test cần DB, trừ trên CI |
 | `pnpm prisma:migrate` | Tạo và áp migration mới khi sửa `prisma/schema.prisma` (`prisma migrate dev`) |
 | `pnpm prisma:deploy` | Áp các migration đã có (`prisma migrate deploy`) |
 | `pnpm prisma:generate` | Sinh lại Prisma Client vào `src/generated/prisma` (Prisma 7 không tự sinh khi migrate) |
+| `pnpm prisma:seed` | Tạo tài khoản admin từ `SEED_ADMIN_*` (không ai tự đăng ký được ADMIN); chạy từ `dist/` nên cần `pnpm build` trước. Chạy lại không đổi gì nếu admin đã có |
 | `pnpm test:cov` | Unit test kèm coverage của `*.service.ts`, `*.processor.ts` (CI báo số, chưa chặn merge) |
 
 ## Cấu trúc thư mục

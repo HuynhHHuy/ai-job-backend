@@ -24,6 +24,8 @@ export default defineConfig({
     root: './',
     include: ['**/*.e2e-spec.ts'],
     globalSetup: ['./test/global-setup.ts'],
+    // Empties the tables before each file (TRUNCATE).
+    setupFiles: ['./test/truncate-tables.ts'],
     // Files share one database: run them one at a time (test-plan OQ-T1).
     fileParallelism: false,
     // Read by ConfigModule when AppModule is imported, before any test runs.

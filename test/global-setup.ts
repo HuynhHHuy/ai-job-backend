@@ -4,8 +4,8 @@ import { execSync } from 'node:child_process';
  * Runs once before the e2e files: applies pending migrations to the test
  * database (test-plan.md section 3.2). Nothing is dropped or reset: in CI the
  * database is a fresh service container, so it starts empty; locally, data
- * left by earlier runs is cleared between files with TRUNCATE (from S1-01,
- * when the first tables exist).
+ * left by earlier runs is cleared before each file with TRUNCATE
+ * (test/truncate-tables.ts).
  */
 export default function setup(): void {
   const url = process.env.TEST_DATABASE_URL;
