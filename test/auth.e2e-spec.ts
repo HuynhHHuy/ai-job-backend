@@ -382,5 +382,37 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
         },
       );
     });
+
+    describe('POST /auth/logout (S1-07, AUTH-04)', () => {
+      const logout = (token?: string, origin: string | null = ORIGIN) => {
+        let req = request(http).post('/api/v1/auth/logout');
+        if (origin) req = req.set('Origin', origin);
+        return token ? req.set('Cookie', `__Secure-refresh=${token}`) : req;
+      };
+
+      it('revokes the token and clears the cookie, other sessions stay', async () => {
+        const email = newEmail();
+        const token = refreshCookie(
+          await register({ email }).expect(201),
+        ).value;
+        const otherDevice = refreshCookie(await login(email).expect(200)).value;
+
+        const res = await logout(token).expect(204);
+
+        expect(refreshCookie(res).attributes).toMatch(/Max-Age=0/);
+        await refresh(token).expect(401);
+        await refresh(otherDevice).expect(200);
+      });
+
+      it('answers 204 without a cookie or with an unknown token (idempotent)', async () => {
+        await logout().expect(204);
+        await logout('x'.repeat(43)).expect(204);
+      });
+
+      it('answers 403 ORIGIN_NOT_ALLOWED without Origin', async () => {
+        const res = await logout(undefined, null).expect(403);
+        expect(res.body.code).toBe('ORIGIN_NOT_ALLOWED');
+      });
+    });
   },
 );

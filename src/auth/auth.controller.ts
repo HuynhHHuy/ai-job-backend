@@ -12,6 +12,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -96,6 +97,20 @@ export class AuthController {
       }
       throw error;
     }
+  }
+
+  /** AUTH-04. Works with an expired access token: no bearer needed. */
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(OriginGuard)
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({ description: 'ORIGIN_NOT_ALLOWED' })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logout(readRefreshCookie(req));
+    clearRefreshCookie(res);
   }
 
   private respond(res: Response, session: Session): AuthResponse {

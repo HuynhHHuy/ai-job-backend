@@ -59,6 +59,7 @@ describe('AuthService', () => {
       create: vi.fn(),
       findByHash: vi.fn(),
       rotate: vi.fn().mockResolvedValue(true),
+      revokeByHash: vi.fn(),
       revokeAllForUser: vi.fn(),
     };
     attempts = {
@@ -286,6 +287,18 @@ describe('AuthService', () => {
         'ACCOUNT_LOCKED',
       );
       expect(refreshTokens.rotate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('logout', () => {
+    it('revokes the token by its hash, and does nothing without one', async () => {
+      await service.logout('token');
+      await service.logout(undefined);
+
+      expect(refreshTokens.revokeByHash).toHaveBeenCalledTimes(1);
+      expect(refreshTokens.revokeByHash).toHaveBeenCalledWith(
+        hashRefreshToken('token'),
+      );
     });
   });
 });

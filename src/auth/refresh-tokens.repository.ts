@@ -89,6 +89,14 @@ export class RefreshTokensRepository {
     }
   }
 
+  /** Logout: revokes this token if it is still active. */
+  async revokeByHash(tokenHash: string): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
   /** Reuse of a rotated token: every session of the user ends (OQ-01). */
   async revokeAllForUser(userId: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({

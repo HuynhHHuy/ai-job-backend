@@ -36,7 +36,7 @@ export interface Session extends AuthResponse {
 }
 
 /**
- * Registration, sign-in and refresh (AUTH-01 to AUTH-03,
+ * Registration, sign-in, refresh and sign-out (AUTH-01 to AUTH-04,
  * architecture.md section 5.4, ADR-006). Throws `AppError`; knows nothing of
  * HTTP or cookies.
  */
@@ -152,6 +152,16 @@ export class AuthService {
       throw AuthErrors.refreshTokenInvalid();
     }
     return this.session(stored.user, next.token);
+  }
+
+  /**
+   * AUTH-04: revokes the token if it is still active. Idempotent: no token,
+   * an unknown or an already revoked one is not an error.
+   */
+  async logout(refreshToken: string | undefined): Promise<void> {
+    if (refreshToken) {
+      await this.refreshTokens.revokeByHash(hashRefreshToken(refreshToken));
+    }
   }
 
   /** A new family: one sign-in (or registration). */
