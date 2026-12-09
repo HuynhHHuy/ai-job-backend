@@ -23,3 +23,4 @@ Dữ liệu nằm trong PostgreSQL có pgvector (embedding 768 chiều cho CV v�
 - Truy vấn vector nằm trong repository, không lọt ra service (architecture 3.2).
 - Extension pgvector và index HNSW cho vector viết bằng SQL trong file migration (erd.md mục 5).
 - AGENTS.md của repo liệt kê `@nestjs/typeorm`, `@nestjs/drizzle` là tích hợp chính thức; Prisma không có tích hợp chính thức nên tự viết `PrismaService`.
+- Cài đặt ở S0-08: Prisma **7.10.1** (bản 8 lúc đó mới là RC), generator `prisma-client` sinh client vào `src/generated/prisma` (không commit), kết nối qua driver adapter `@prisma/adapter-pg`; URL cho CLI nằm trong `prisma.config.ts`. Migration đầu tiên chỉ bật `citext`, `pg_trgm`, `vector`.
