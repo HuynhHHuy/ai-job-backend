@@ -1,0 +1,3 @@
+allowBuilds:
+  # Telemetry postinstall of swagger-ui-dist (via @nestjs/swagger); not needed
+  '@scarf/scarf': false

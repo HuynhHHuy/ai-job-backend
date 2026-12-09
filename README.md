@@ -91,7 +91,8 @@ cd ai-job-infra && cp .env.example .env && docker compose up -d
 # 2. Cài và chạy backend
 cd ../ai-job-backend
 pnpm install
-pnpm start:dev        # http://localhost:3000
+cp .env.example .env  # biến môi trường được validate lúc khởi động (src/config/env.schema.ts)
+pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://localhost:3000/api/docs
 ```
 
 ## Scripts
