@@ -97,6 +97,19 @@ pnpm build && pnpm prisma:seed  # tạo tài khoản admin từ SEED_ADMIN_* tro
 pnpm start:dev        # API: http://localhost:3000/api/v1 · Swagger: http://localhost:3000/api/docs
 ```
 
+## Docker image
+
+`Dockerfile` build một image dùng cho mọi tiến trình (ADR-002). Docker Compose ở `ai-job-infra` chọn lệnh chạy. Image không chứa `.env`: mọi cấu hình truyền qua biến môi trường.
+
+```bash
+docker build -t ai-job-backend .
+docker run --rm -e DATABASE_URL ai-job-backend prisma migrate deploy   # áp migration (chạy một lần trước khi bật API)
+docker run -p 3000:3000 -e DATABASE_URL -e REDIS_URL -e JWT_SECRET ai-job-backend   # API (lệnh mặc định: node dist/main.js)
+docker run --rm -e DATABASE_URL -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD ai-job-backend node dist/scripts/seed.js   # tạo admin
+```
+
+Worker sẽ chạy bằng `node dist/worker.js` khi có entrypoint ở S3-05. Chạy trên máy với Postgres/Redis của `ai-job-infra` thì dùng `host.docker.internal` thay cho `localhost` trong chuỗi kết nối.
+
 ## Scripts
 
 | Lệnh | Mô tả |

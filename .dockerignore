@@ -1,0 +1,18 @@
+# Only what the Dockerfile copies is needed; keep secrets and local output out
+# of the build context.
+.env
+.env.*
+!.env.example
+.git
+.github
+.agents
+.claude
+node_modules
+dist
+coverage
+src/generated
+test
+docs
+scripts
+*.log
+*.tsbuildinfo
