@@ -88,6 +88,71 @@ jobs:
             exit 1
           fi
 
+  # The production image (S1-09) builds and runs: migrations, then the API
+  # answering its readiness probe. Not pushed; CD (S1-10) publishes to GHCR.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: aijob
+          POSTGRES_PASSWORD: aijob
+          POSTGRES_DB: aijob
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aijob -d aijob"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IMAGE: ai-job-backend:ci
+      # Throwaway credentials of the service containers above, not secrets.
+      DATABASE_URL: postgresql://aijob:aijob@localhost:5432/aijob?schema=public
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Apply migrations from the image
+        run: docker run --rm --network host -e DATABASE_URL "$IMAGE" prisma migrate deploy
+
+      - name: Start the API and wait until it is ready
+        run: |
+          # A fresh key per run, so no sample secret sits in the repository.
+          JWT_SECRET="$(openssl rand -base64 32)"
+          export JWT_SECRET
+          docker run -d --name api --network host \
+            -e DATABASE_URL -e REDIS_URL -e JWT_SECRET "$IMAGE"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/health/ready; then exit 0; fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
