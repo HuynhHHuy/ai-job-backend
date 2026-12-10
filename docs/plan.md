@@ -1,6 +1,6 @@
 # Kế hoạch dự án: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.5 (chốt nơi lưu docs, hạ tầng VPS + tên miền, Resend, orval; thêm phỏng vấn người dùng) · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [architecture.md](architecture.md), [erd.md](erd.md)
+Ngày: 2026-12-10 · Phiên bản: 0.6 (hoãn S1-10 tới khi hoàn thành trên local; bản 0.5 chốt nơi lưu docs, hạ tầng VPS + tên miền, Resend, orval; thêm phỏng vấn người dùng) · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [architecture.md](architecture.md), [erd.md](erd.md)
 
 ## 1. Tổng quan
 
@@ -101,10 +101,12 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S1-07 | ~~Đăng xuất~~ **Xong 09/12** | BE | AUTH-04 | 0.5 | S1-06 |
 | S1-08 | ~~Guard JWT global + `@Public()`, guard `@Roles()`, `GET /me`~~ **Xong 09/12** | BE | AUTH-05 | 2 | S1-04 |
 | S1-09 | ~~Dockerfile nhiều tầng cho backend (một image, chạy được API hoặc worker)~~ **Xong 10/12** | BE | | 1.5 | |
-| S1-10 | Mua tên miền, thuê VPS (2 GB RAM), tạo Postgres pgvector trên Neon/Supabase; `docker-compose.prod.yml` + `Caddyfile` (HTTPS `api.<domain>`, Redis `noeviction` + AOF) trong infra; deploy API; CD qua GitHub Actions: build image → GHCR → SSH chạy `migrate deploy` rồi `compose up` | BE INF | NFR-16, NFR-17, ADR-012 | 4 | S1-09 |
+| S1-10 | **Hoãn (10/12), làm sau khi hoàn thành trên local.** Mua tên miền, thuê VPS (2 GB RAM), tạo Postgres pgvector trên Neon/Supabase; `docker-compose.prod.yml` + `Caddyfile` (HTTPS `api.<domain>`, Redis `noeviction` + AOF) trong infra; deploy API; CD qua GitHub Actions: build image → GHCR → SSH chạy `migrate deploy` rồi `compose up` | BE INF | NFR-16, NFR-17, ADR-012 | 4 | S1-09 |
 | | | | **Tổng** | **19.5** | |
 
 > Hơi quá năng lực. Nếu trễ, dời S1-05 sang S2. S1-10 có thể vượt 4 giờ vì tự dựng VPS; phần CD tự động dời sang S2 nếu cần.
+>
+> **Cập nhật 10/12:** S1-10 hoãn tới khi các tính năng chạy xong trên local; chưa mua tên miền, chưa thuê VPS. Sprint 1 kết thúc với demo Swagger trên máy local thay vì URL production. Image Docker (S1-09) đã sẵn để deploy khi làm lại S1-10.
 
 ### Sprint 2 — Tin tuyển dụng và khung frontend
 
