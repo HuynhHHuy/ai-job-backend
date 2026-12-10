@@ -1,6 +1,6 @@
 # Architecture: AI Job Platform
 
-Ngày: 2026-12-07 · Phiên bản: 0.6 (S0-07: chốt cách sinh Swagger từ schema Zod, mục 6) · Trạng thái: chờ duyệt · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [erd.md](erd.md)
+Ngày: 2026-12-10 · Phiên bản: 0.7 (chốt api-spec OQ-03, OQ-05: thứ tự kiểm tra khi đăng nhập và `Origin` thiếu, mục 5.4) · Trạng thái: chờ duyệt · Liên quan: [design.md](design.md), [requirements.md](requirements.md), [erd.md](erd.md)
 
 Tài liệu mô tả hệ thống được ghép từ những thành phần nào, chúng nói chuyện với nhau ra sao, và các luồng quan trọng chạy thế nào. Mã yêu cầu (`AUTH-01`, `NFR-04`...) tham chiếu tới `requirements.md`.
 
@@ -247,7 +247,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     W->>A: POST /api/v1/auth/login {email, password}
-    A->>DB: Tìm user, kiểm tra LOCKED (403), verify argon2id
+    A->>DB: Tìm user, verify argon2id, chỉ khi mật khẩu đúng mới kiểm tra LOCKED (403)
     A->>DB: INSERT refresh_tokens (hash, family mới)
     A-->>W: access token (15 phút) trong body + Set-Cookie refresh (7 ngày)
     Note over W,A: Các request khác gửi Authorization: Bearer
@@ -263,11 +263,12 @@ sequenceDiagram
     end
 ```
 
+- Đăng nhập verify mật khẩu **trước** khi xem trạng thái `LOCKED` (api-spec OQ-03): sai mật khẩu luôn là `401`, dù tài khoản có tồn tại hay bị khoá, nên người không biết mật khẩu không dò được email nào bị khoá (AUTH-02 AC2).
 - Access token là JWT (HS256), payload chỉ gồm `sub`, `role`, `iat`, `exp`. Gửi qua header `Authorization: Bearer`; frontend giữ trong bộ nhớ.
 - Refresh token là chuỗi ngẫu nhiên 32 byte (không phải JWT), DB chỉ lưu hash. **Không** trả trong body, chỉ nằm trong cookie.
 - Web (`app.<domain>`) và API (`api.<domain>`) dùng chung tên miền riêng nên cùng *site*: cookie do API đặt là cookie cùng site, trình duyệt gửi kèm khi frontend gọi `fetch(..., { credentials: 'include' })` (ADR-010).
 - Cookie: `__Secure-refresh`, `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`, không đặt `Domain` (chỉ gửi về `api.<domain>`), `Max-Age` 7 ngày.
-- CORS: chỉ cho phép đúng origin `https://app.<domain>` (local: `http://localhost:3001`) và bật `credentials`. Chống CSRF: các endpoint dùng cookie (`/auth/refresh`, `/auth/logout`) từ chối request có header `Origin` không nằm trong danh sách cho phép (NFR-10).
+- CORS: chỉ cho phép đúng origin `https://app.<domain>` (local: `http://localhost:3001`) và bật `credentials`. Chống CSRF: các endpoint dùng cookie (`/auth/refresh`, `/auth/logout`) từ chối request có header `Origin` không nằm trong danh sách cho phép, **kể cả khi thiếu** `Origin` (NFR-10, api-spec OQ-05). Trình duyệt luôn gửi `Origin` với `POST`, nên chỉ curl và Swagger UI (origin `api.<domain>`) bị chặn ở các endpoint này.
 - Local: `localhost:3001` và `localhost:3000` là cùng site (khác cổng vẫn cùng site), trình duyệt chấp nhận cookie `Secure` trên `localhost`.
 - Frontend không cần API routes hay Server Actions; quy tắc "frontend chỉ làm UI" không có ngoại lệ.
 
