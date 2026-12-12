@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { JobLevel, WorkMode } from '../generated/prisma/client.js';
+import type {
+  JobLevel,
+  JobStatus,
+  WorkMode,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { JobRow } from './job.schemas.js';
 
@@ -81,5 +85,33 @@ export class JobsRepository {
       data,
       select: JOB_COLUMNS,
     });
+  }
+
+  updateStatus(
+    id: string,
+    status: JobStatus,
+    publishedAt?: Date,
+  ): Promise<JobRow> {
+    return this.prisma.job.update({
+      where: { id },
+      data: publishedAt ? { status, publishedAt } : { status },
+      select: JOB_COLUMNS,
+    });
+  }
+
+  async softDelete(id: string, deletedAt: Date): Promise<void> {
+    await this.prisma.job.update({
+      where: { id },
+      data: { deletedAt },
+      select: { id: true },
+    });
+  }
+
+  /**
+   * Returns true if the job already has at least one application (JOB-03 AC3).
+   * The `applications` table is introduced in S3-04.
+   */
+  hasApplications(_jobId: string): Promise<boolean> {
+    return Promise.resolve(false);
   }
 }
