@@ -1,8 +1,18 @@
-import { Body, Controller, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
@@ -58,5 +68,65 @@ export class JobsController {
     @Body({ schema: updateJobSchema }) body: UpdateJobBody,
   ): Promise<RecruiterJobDetailResponse> {
     return this.jobs.updateJob(user.id, id, body);
+  }
+
+  @Post(':id/publish')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: recruiterJobSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({
+    description: 'INVALID_STATUS_TRANSITION, JOB_DEADLINE_PASSED',
+  })
+  publishJob(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: jobIdParamSchema }) id: string,
+  ): Promise<RecruiterJobResponse> {
+    return this.jobs.publishJob(user.id, id);
+  }
+
+  @Post(':id/close')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: recruiterJobSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({ description: 'INVALID_STATUS_TRANSITION' })
+  closeJob(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: jobIdParamSchema }) id: string,
+  ): Promise<RecruiterJobResponse> {
+    return this.jobs.closeJob(user.id, id);
+  }
+
+  @Post(':id/reopen')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: recruiterJobSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({
+    description: 'INVALID_STATUS_TRANSITION, JOB_DEADLINE_PASSED',
+  })
+  reopenJob(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: jobIdParamSchema }) id: string,
+  ): Promise<RecruiterJobResponse> {
+    return this.jobs.reopenJob(user.id, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse()
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({ description: 'JOB_HAS_APPLICATIONS' })
+  deleteJob(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: jobIdParamSchema }) id: string,
+  ): Promise<void> {
+    return this.jobs.deleteJob(user.id, id);
   }
 }

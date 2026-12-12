@@ -81,6 +81,10 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
             .patch(`/api/v1/jobs/${SOME_UUID}`)
             .send({ title: 'Tiêu đề mới' }),
           request(http).get(`/api/v1/me/jobs/${SOME_UUID}`),
+          request(http).post(`/api/v1/jobs/${SOME_UUID}/publish`),
+          request(http).post(`/api/v1/jobs/${SOME_UUID}/close`),
+          request(http).post(`/api/v1/jobs/${SOME_UUID}/reopen`),
+          request(http).delete(`/api/v1/jobs/${SOME_UUID}`),
         ]) {
           const res = await call.expect(401);
           expect(res.body).toMatchObject({ code: 'UNAUTHENTICATED' });
@@ -101,6 +105,18 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
             .send({ title: 'Tiêu đề mới' }),
           request(http)
             .get(`/api/v1/me/jobs/${SOME_UUID}`)
+            .set('Authorization', `Bearer ${token}`),
+          request(http)
+            .post(`/api/v1/jobs/${SOME_UUID}/publish`)
+            .set('Authorization', `Bearer ${token}`),
+          request(http)
+            .post(`/api/v1/jobs/${SOME_UUID}/close`)
+            .set('Authorization', `Bearer ${token}`),
+          request(http)
+            .post(`/api/v1/jobs/${SOME_UUID}/reopen`)
+            .set('Authorization', `Bearer ${token}`),
+          request(http)
+            .delete(`/api/v1/jobs/${SOME_UUID}`)
             .set('Authorization', `Bearer ${token}`),
         ]) {
           const res = await call.expect(403);
@@ -296,6 +312,179 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           .set('Authorization', `Bearer ${ownerToken}`)
           .expect(400);
         expect(badId.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+      });
+    });
+
+    describe('lifecycle and soft delete (S2-04, JOB-03 AC1-AC5, BR-04, BR-08)', () => {
+      it('transitions DRAFT → OPEN → CLOSED → OPEN preserving publishedAt, and rejects invalid transitions', async () => {
+        const token = await createRecruiterWithCompany('Công ty Lifecycle');
+        const created = await request(http)
+          .post('/api/v1/jobs')
+          .set('Authorization', `Bearer ${token}`)
+          .send(baseJobPayload())
+          .expect(201);
+        const jobId = (created.body as { id: string }).id;
+
+        // Cannot close or reopen a DRAFT job.
+        const closeDraft = await request(http)
+          .post(`/api/v1/jobs/${jobId}/close`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(422);
+        expect(closeDraft.body).toMatchObject({
+          code: 'INVALID_STATUS_TRANSITION',
+          meta: { currentStatus: 'DRAFT' },
+        });
+
+        const reopenDraft = await request(http)
+          .post(`/api/v1/jobs/${jobId}/reopen`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(422);
+        expect(reopenDraft.body).toMatchObject({
+          code: 'INVALID_STATUS_TRANSITION',
+          meta: { currentStatus: 'DRAFT' },
+        });
+
+        // DRAFT → OPEN sets publishedAt.
+        const published = await request(http)
+          .post(`/api/v1/jobs/${jobId}/publish`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        const publishedAt = (published.body as { publishedAt: string | null })
+          .publishedAt;
+        expect(published.body).toMatchObject({ status: 'OPEN' });
+        expect(publishedAt).toBeTruthy();
+
+        // Cannot publish again when already OPEN.
+        const republish = await request(http)
+          .post(`/api/v1/jobs/${jobId}/publish`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(422);
+        expect(republish.body).toMatchObject({
+          code: 'INVALID_STATUS_TRANSITION',
+          meta: { currentStatus: 'OPEN' },
+        });
+
+        // OPEN → CLOSED.
+        const closed = await request(http)
+          .post(`/api/v1/jobs/${jobId}/close`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        expect(closed.body).toMatchObject({ status: 'CLOSED', publishedAt });
+
+        // CLOSED → OPEN preserves original publishedAt (erd.md).
+        const reopened = await request(http)
+          .post(`/api/v1/jobs/${jobId}/reopen`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        expect(reopened.body).toMatchObject({ status: 'OPEN', publishedAt });
+      });
+
+      it('rejects publish and reopen when deadline has passed, and allows reopen after extending via PATCH', async () => {
+        const token = await createRecruiterWithCompany('Công ty Deadline');
+        const created = await request(http)
+          .post('/api/v1/jobs')
+          .set('Authorization', `Bearer ${token}`)
+          .send(baseJobPayload())
+          .expect(201);
+        const jobId = (created.body as { id: string }).id;
+
+        // Backdate deadline in DB to simulate a DRAFT whose deadline passed.
+        await prisma.job.update({
+          where: { id: jobId },
+          data: { deadline: parseDateOnly('2020-01-01') },
+        });
+
+        const publishExpired = await request(http)
+          .post(`/api/v1/jobs/${jobId}/publish`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(422);
+        expect(publishExpired.body).toMatchObject({
+          code: 'JOB_DEADLINE_PASSED',
+        });
+
+        // Extend deadline, publish, close, backdate again, then fail reopen until extended.
+        await request(http)
+          .patch(`/api/v1/jobs/${jobId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ deadline: todayVn() })
+          .expect(200);
+        await request(http)
+          .post(`/api/v1/jobs/${jobId}/publish`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        await request(http)
+          .post(`/api/v1/jobs/${jobId}/close`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+
+        await prisma.job.update({
+          where: { id: jobId },
+          data: { deadline: parseDateOnly('2020-01-01') },
+        });
+
+        const reopenExpired = await request(http)
+          .post(`/api/v1/jobs/${jobId}/reopen`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(422);
+        expect(reopenExpired.body).toMatchObject({
+          code: 'JOB_DEADLINE_PASSED',
+        });
+
+        // Extend deadline via PATCH while CLOSED, then reopen succeeds (JOB-03 AC5).
+        await request(http)
+          .patch(`/api/v1/jobs/${jobId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ deadline: todayVn() })
+          .expect(200);
+
+        const reopened = await request(http)
+          .post(`/api/v1/jobs/${jobId}/reopen`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        expect(reopened.body).toMatchObject({ status: 'OPEN' });
+      });
+
+      it('soft-deletes a job and isolates lifecycle routes across companies', async () => {
+        const ownerToken = await createRecruiterWithCompany('Công ty Xoá');
+        const otherToken = await createRecruiterWithCompany('Công ty Khác 2');
+
+        const created = await request(http)
+          .post('/api/v1/jobs')
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send(baseJobPayload())
+          .expect(201);
+        const jobId = (created.body as { id: string }).id;
+
+        // Another company gets 404 on lifecycle and delete routes.
+        for (const call of [
+          request(http).post(`/api/v1/jobs/${jobId}/publish`),
+          request(http).post(`/api/v1/jobs/${jobId}/close`),
+          request(http).post(`/api/v1/jobs/${jobId}/reopen`),
+          request(http).delete(`/api/v1/jobs/${jobId}`),
+        ]) {
+          const res = await call
+            .set('Authorization', `Bearer ${otherToken}`)
+            .expect(404);
+          expect(res.body).toMatchObject({ code: 'JOB_NOT_FOUND' });
+        }
+
+        // Owner soft-deletes -> 204; row remains in DB with deletedAt set.
+        await request(http)
+          .delete(`/api/v1/jobs/${jobId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(204);
+
+        const row = await prisma.job.findUniqueOrThrow({
+          where: { id: jobId },
+        });
+        expect(row.deletedAt).not.toBeNull();
+
+        // Subsequent reads/deletes see 404.
+        const afterDelete = await request(http)
+          .delete(`/api/v1/jobs/${jobId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(404);
+        expect(afterDelete.body).toMatchObject({ code: 'JOB_NOT_FOUND' });
       });
     });
   },

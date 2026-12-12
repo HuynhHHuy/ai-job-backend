@@ -212,6 +212,67 @@ export class JobsService {
     return toRecruiterJobDetailResponse(job);
   }
 
+  /** JOB-03 / BR-04: DRAFT → OPEN; records publishedAt once; deadline ≥ today VN. */
+  async publishJob(
+    userId: string,
+    jobId: string,
+  ): Promise<RecruiterJobResponse> {
+    const job = await this.findOwnedJobOrThrow(userId, jobId);
+    if (job.status !== 'DRAFT') {
+      throw JobsErrors.invalidStatusTransition(job.status);
+    }
+
+    const today = todayVn();
+    if (formatDateOnly(job.deadline) < today) {
+      throw JobsErrors.jobDeadlinePassed();
+    }
+
+    const updated = await this.jobs.updateStatus(job.id, 'OPEN', new Date());
+    return toRecruiterJobResponse(updated, undefined, today);
+  }
+
+  /** JOB-03 AC1 / BR-04: OPEN → CLOSED. */
+  async closeJob(userId: string, jobId: string): Promise<RecruiterJobResponse> {
+    const job = await this.findOwnedJobOrThrow(userId, jobId);
+    if (job.status !== 'OPEN') {
+      throw JobsErrors.invalidStatusTransition(job.status);
+    }
+
+    const updated = await this.jobs.updateStatus(job.id, 'CLOSED');
+    return toRecruiterJobResponse(updated);
+  }
+
+  /**
+   * JOB-03 AC5 / BR-04: CLOSED → OPEN when deadline ≥ today VN.
+   * Preserves the original `publishedAt` timestamp (erd.md section 3).
+   */
+  async reopenJob(
+    userId: string,
+    jobId: string,
+  ): Promise<RecruiterJobResponse> {
+    const job = await this.findOwnedJobOrThrow(userId, jobId);
+    if (job.status !== 'CLOSED') {
+      throw JobsErrors.invalidStatusTransition(job.status);
+    }
+
+    const today = todayVn();
+    if (formatDateOnly(job.deadline) < today) {
+      throw JobsErrors.jobDeadlinePassed();
+    }
+
+    const updated = await this.jobs.updateStatus(job.id, 'OPEN');
+    return toRecruiterJobResponse(updated, undefined, today);
+  }
+
+  /** JOB-03 AC3: soft-deletes a job unless it already has applications. */
+  async deleteJob(userId: string, jobId: string): Promise<void> {
+    const job = await this.findOwnedJobOrThrow(userId, jobId);
+    if (await this.jobs.hasApplications(job.id)) {
+      throw JobsErrors.jobHasApplications();
+    }
+    await this.jobs.softDelete(job.id, new Date());
+  }
+
   private async findOwnedJobOrThrow(userId: string, jobId: string) {
     const company = await this.companies.findByOwnerId(userId);
     if (!company) {
