@@ -116,7 +116,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 |---|---|---|---|---|---|
 | S2-01 | ~~Schema `companies`, `jobs` (`required_skills`, `nice_to_have_skills`) + index (trgm, GIN hai cột kỹ năng, partial index)~~ **Xong 11/12** | BE | erd.md | 2 | |
 | S2-02 | ~~Module `companies`: tạo, xem, sửa company của tôi~~ **Xong 11/12** | BE | JOB-01 | 2 | S2-01 |
-| S2-03 | Tạo và sửa tin, validate (lương, hạn nộp, độ dài; kỹ năng bắt buộc 1–15, cộng điểm ≤ 15, không trùng giữa hai danh sách) | BE | JOB-02 | 3.5 | S2-02 |
+| S2-03 | ~~Tạo và sửa tin, validate (lương, hạn nộp, độ dài; kỹ năng bắt buộc 1–15, cộng điểm ≤ 15, không trùng giữa hai danh sách)~~ **Xong 12/12** | BE | JOB-02 | 3.5 | S2-02 |
 | S2-04 | Vòng đời tin `DRAFT → OPEN → CLOSED`, mở lại tin đã đóng khi còn hạn, xoá mềm; tin quá hạn theo giờ Việt Nam | BE | JOB-03 AC1–AC5, BR-04, BR-08 | 2.5 | S2-03 |
 | S2-05 | Tìm và lọc tin công khai, phân trang, sắp xếp; xem chi tiết tin | BE | JOB-05, JOB-06 | 3 | S2-04 |
 | S2-06 | Frontend: shadcn/ui, TanStack Query, layout, `pnpm gen:api` (orval) từ `openapi.json` | FE | ADR-014 | 2.5 | S1-02 |

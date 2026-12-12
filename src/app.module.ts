@@ -7,6 +7,7 @@ import { HttpErrorFilter } from './common/errors/http-error.filter.js';
 import { SchemaValidationPipe } from './common/validation/schema-validation.pipe.js';
 import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -18,6 +19,7 @@ import { UsersModule } from './users/users.module.js';
     AuthModule,
     UsersModule,
     CompaniesModule,
+    JobsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },
