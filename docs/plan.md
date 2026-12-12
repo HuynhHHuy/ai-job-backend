@@ -114,7 +114,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
-| S2-01 | Schema `companies`, `jobs` (`required_skills`, `nice_to_have_skills`) + index (trgm, GIN hai cột kỹ năng, partial index) | BE | erd.md | 2 | |
+| S2-01 | ~~Schema `companies`, `jobs` (`required_skills`, `nice_to_have_skills`) + index (trgm, GIN hai cột kỹ năng, partial index)~~ **Xong 11/12** | BE | erd.md | 2 | |
 | S2-02 | Module `companies`: tạo, xem, sửa company của tôi | BE | JOB-01 | 2 | S2-01 |
 | S2-03 | Tạo và sửa tin, validate (lương, hạn nộp, độ dài; kỹ năng bắt buộc 1–15, cộng điểm ≤ 15, không trùng giữa hai danh sách) | BE | JOB-02 | 3.5 | S2-02 |
 | S2-04 | Vòng đời tin `DRAFT → OPEN → CLOSED`, mở lại tin đã đóng khi còn hạn, xoá mềm; tin quá hạn theo giờ Việt Nam | BE | JOB-03 AC1–AC5, BR-04, BR-08 | 2.5 | S2-03 |

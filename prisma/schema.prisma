@@ -46,6 +46,8 @@ model User {
 
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
+  company       Company?
+  createdJobs   Job[]
 
   @@map("users")
 }
@@ -87,4 +89,100 @@ model AuditLog {
   actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@map("audit_logs")
+}
+
+enum CompanySize {
+  S_1_10
+  S_11_50
+  S_51_200
+  S_201_1000
+  S_1000_PLUS
+
+  @@map("company_size")
+}
+
+enum WorkMode {
+  ONSITE
+  HYBRID
+  REMOTE
+
+  @@map("work_mode")
+}
+
+enum JobLevel {
+  INTERN
+  FRESHER
+  JUNIOR
+  MIDDLE
+  SENIOR
+  LEAD
+
+  @@map("job_level")
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  CLOSED
+
+  @@map("job_status")
+}
+
+/// One company per recruiter (BR-02); role = RECRUITER is checked in service.
+model Company {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  ownerId     String       @unique @map("owner_id") @db.Uuid
+  name        String
+  description String?
+  website     String?
+  address     String?
+  size        CompanySize?
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner User  @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  jobs  Job[]
+
+  @@map("companies")
+}
+
+/// Job posting owned by a company (JOB-02, JOB-03, BR-04, BR-08).
+/// Partial index on published_at for public open jobs and salary range CHECK
+/// constraint are managed in raw SQL in the migration (erd.md section 3).
+model Job {
+  id               String                       @id @default(uuid(7)) @db.Uuid
+  companyId        String                       @map("company_id") @db.Uuid
+  createdById      String                       @map("created_by") @db.Uuid
+  title            String
+  description      String
+  requirements     String
+  requiredSkills   String[]                     @map("required_skills")
+  niceToHaveSkills String[]                     @default([]) @map("nice_to_have_skills")
+  location         String
+  workMode         WorkMode                     @map("work_mode")
+  level            JobLevel
+  salaryMin        Int?                         @map("salary_min")
+  salaryMax        Int?                         @map("salary_max")
+  currency         String                       @default("VND") @db.Char(3)
+  deadline         DateTime                     @db.Date
+  status           JobStatus                    @default(DRAFT)
+  publishedAt      DateTime?                    @map("published_at") @db.Timestamptz(3)
+  hiddenAt         DateTime?                    @map("hidden_at") @db.Timestamptz(3)
+  hiddenReason     String?                      @map("hidden_reason")
+  deletedAt        DateTime?                    @map("deleted_at") @db.Timestamptz(3)
+  embedding        Unsupported("vector(768)")?
+  embeddingModel   String?                      @map("embedding_model")
+  embeddingHash    String?                      @map("embedding_hash")
+  createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdBy User    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([companyId, status])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([requiredSkills], type: Gin)
+  @@index([niceToHaveSkills], type: Gin)
+  @@map("jobs")
 }
