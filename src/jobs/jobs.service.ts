@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 import { formatDateOnly, parseDateOnly, todayVn } from '../common/date-vn.js';
 import type { ErrorDetail } from '../common/errors/app-error.js';
 import { CompaniesRepository } from '../companies/companies.repository.js';
 import {
+  toPublicJobDetailResponse,
   toRecruiterJobDetailResponse,
   toRecruiterJobResponse,
   type CreateJobBody,
+  type PublicJobDetailResponse,
   type RecruiterJobDetailResponse,
   type RecruiterJobResponse,
   type UpdateJobBody,
@@ -210,6 +213,27 @@ export class JobsService {
   ): Promise<RecruiterJobDetailResponse> {
     const job = await this.findOwnedJobOrThrow(userId, jobId);
     return toRecruiterJobDetailResponse(job);
+  }
+
+  /**
+   * JOB-06: public job detail for guests, candidates, or any role.
+   * DRAFT, hidden, or soft-deleted jobs answer 404 JOB_NOT_FOUND.
+   */
+  async getPublicJob(
+    jobId: string,
+    viewer?: AuthUser,
+  ): Promise<PublicJobDetailResponse> {
+    const job = await this.jobs.findPublicById(jobId);
+    if (!job) {
+      throw JobsErrors.jobNotFound();
+    }
+
+    const viewerHasApplied =
+      viewer?.role === 'CANDIDATE'
+        ? await this.jobs.hasCandidateApplied(job.id, viewer.id)
+        : null;
+
+    return toPublicJobDetailResponse(job, viewerHasApplied);
   }
 
   /** JOB-03 / BR-04: DRAFT → OPEN; records publishedAt once; deadline ≥ today VN. */

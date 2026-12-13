@@ -5,7 +5,7 @@ import type {
   WorkMode,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { JobRow } from './job.schemas.js';
+import type { JobRow, PublicJobRow } from './job.schemas.js';
 
 const JOB_COLUMNS = {
   id: true,
@@ -73,6 +73,56 @@ export class JobsRepository {
       where: { id, companyId, deletedAt: null },
       select: JOB_COLUMNS,
     });
+  }
+
+  /**
+   * Public job detail (JOB-06): returns OPEN or CLOSED jobs that are neither
+   * hidden by admin nor soft-deleted. DRAFT jobs return null (404).
+   */
+  findPublicById(id: string): Promise<PublicJobRow | null> {
+    return this.prisma.job.findFirst({
+      where: {
+        id,
+        status: { in: ['OPEN', 'CLOSED'] },
+        hiddenAt: null,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        requirements: true,
+        requiredSkills: true,
+        niceToHaveSkills: true,
+        location: true,
+        workMode: true,
+        level: true,
+        salaryMin: true,
+        salaryMax: true,
+        currency: true,
+        deadline: true,
+        status: true,
+        publishedAt: true,
+        company: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            website: true,
+            address: true,
+            size: true,
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * Returns true if the candidate already applied to this job (W02).
+   * The `applications` table is introduced in S3-04.
+   */
+  hasCandidateApplied(_jobId: string, _candidateId: string): Promise<boolean> {
+    return Promise.resolve(false);
   }
 
   create(data: NewJob): Promise<JobRow> {

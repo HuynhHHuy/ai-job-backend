@@ -2,6 +2,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { AuthUser } from '../decorators/current-user.decorator.js';
+import { IS_OPTIONAL_AUTH } from '../decorators/optional-auth.decorator.js';
 import { IS_PUBLIC } from '../decorators/public.decorator.js';
 import { ROLES } from '../decorators/roles.decorator.js';
 import type { TokenService } from '../token.service.js';
@@ -73,6 +74,35 @@ describe('JwtAuthGuard', () => {
     await new JwtAuthGuard(reflector, tokens(candidate)).canActivate(ctx);
 
     expect(request.user).toEqual(candidate);
+  });
+
+  it('lets @OptionalAuth() through as a guest when Authorization is absent (OQ-24)', async () => {
+    const request: Record<string, unknown> = { headers: {} };
+    const { ctx, reflector } = context(request, { [IS_OPTIONAL_AUTH]: true });
+
+    await expect(
+      new JwtAuthGuard(reflector, tokens(null)).canActivate(ctx),
+    ).resolves.toBe(true);
+    expect(request.user).toBeUndefined();
+  });
+
+  it('populates user on @OptionalAuth() when a valid token is sent, and rejects bad ones', async () => {
+    const validReq: Record<string, unknown> = {
+      headers: { authorization: 'Bearer good' },
+    };
+    const valid = context(validReq, { [IS_OPTIONAL_AUTH]: true });
+    await new JwtAuthGuard(valid.reflector, tokens(candidate)).canActivate(
+      valid.ctx,
+    );
+    expect(validReq.user).toEqual(candidate);
+
+    const bad = context(
+      { headers: { authorization: 'Bearer bad' } },
+      { [IS_OPTIONAL_AUTH]: true },
+    );
+    await expect(
+      new JwtAuthGuard(bad.reflector, tokens(null)).canActivate(bad.ctx),
+    ).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
   });
 });
 

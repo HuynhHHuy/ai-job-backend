@@ -23,3 +23,10 @@ export const CurrentUser = createParamDecorator(
     return user;
   },
 );
+
+/** The signed-in user when present, or `undefined` for guests (`@OptionalAuth()`). */
+export const OptionalUser = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): AuthUser | undefined => {
+    return context.switchToHttp().getRequest<AuthenticatedRequest>().user;
+  },
+);

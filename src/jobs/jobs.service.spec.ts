@@ -51,6 +51,8 @@ describe('normalizeSkills (JOB-02 AC4)', () => {
 describe('JobsService', () => {
   let jobsRepo: {
     findByIdForCompany: ReturnType<typeof vi.fn>;
+    findPublicById: ReturnType<typeof vi.fn>;
+    hasCandidateApplied: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     updateStatus: ReturnType<typeof vi.fn>;
@@ -65,6 +67,8 @@ describe('JobsService', () => {
   beforeEach(() => {
     jobsRepo = {
       findByIdForCompany: vi.fn(),
+      findPublicById: vi.fn(),
+      hasCandidateApplied: vi.fn().mockResolvedValue(false),
       create: vi.fn(),
       update: vi.fn(),
       updateStatus: vi.fn(),
@@ -394,6 +398,72 @@ describe('JobsService', () => {
         code: 'JOB_HAS_APPLICATIONS',
       });
       expect(jobsRepo.softDelete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPublicJob (JOB-06)', () => {
+    const publicRow = {
+      ...makeJobRow({ status: 'OPEN', publishedAt: NOW }),
+      company: {
+        id: COMPANY_ID,
+        name: 'Công ty ABC',
+        description: null,
+        website: null,
+        address: null,
+        size: null,
+      },
+    };
+
+    it('returns 404 JOB_NOT_FOUND when job is missing, DRAFT, hidden, or deleted', async () => {
+      jobsRepo.findPublicById.mockResolvedValue(null);
+
+      await expect(service.getPublicJob(JOB_ID)).rejects.toMatchObject({
+        status: 404,
+        code: 'JOB_NOT_FOUND',
+      });
+    });
+
+    it('returns viewerHasApplied = null for guests/recruiters and boolean for candidates', async () => {
+      jobsRepo.findPublicById.mockResolvedValue(publicRow);
+
+      const guest = await service.getPublicJob(JOB_ID);
+      expect(guest.viewerHasApplied).toBeNull();
+      expect(guest.isAcceptingApplications).toBe(true);
+      expect(jobsRepo.hasCandidateApplied).not.toHaveBeenCalled();
+
+      const recruiter = await service.getPublicJob(JOB_ID, {
+        id: USER_ID,
+        role: 'RECRUITER',
+      });
+      expect(recruiter.viewerHasApplied).toBeNull();
+
+      jobsRepo.hasCandidateApplied.mockResolvedValue(true);
+      const candidate = await service.getPublicJob(JOB_ID, {
+        id: USER_ID,
+        role: 'CANDIDATE',
+      });
+      expect(candidate.viewerHasApplied).toBe(true);
+      expect(jobsRepo.hasCandidateApplied).toHaveBeenCalledWith(
+        JOB_ID,
+        USER_ID,
+      );
+    });
+
+    it('sets isAcceptingApplications = false for CLOSED or expired OPEN jobs', async () => {
+      jobsRepo.findPublicById.mockResolvedValue({
+        ...publicRow,
+        status: 'CLOSED',
+      });
+      const closed = await service.getPublicJob(JOB_ID);
+      expect(closed.isAcceptingApplications).toBe(false);
+
+      jobsRepo.findPublicById.mockResolvedValue({
+        ...publicRow,
+        status: 'OPEN',
+        deadline: parseDateOnly(PAST_DEADLINE),
+      });
+      const expired = await service.getPublicJob(JOB_ID);
+      expect(expired.isAcceptingApplications).toBe(false);
     });
   });
 });

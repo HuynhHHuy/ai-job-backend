@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { formatDateOnly, todayVn } from '../common/date-vn.js';
+import {
+  companySizeSchema,
+  type CompanySizeValue,
+} from '../companies/company.schemas.js';
 
 export const workModeSchema = z.enum(['ONSITE', 'HYBRID', 'REMOTE']);
 export type WorkModeValue = z.infer<typeof workModeSchema>;
@@ -191,5 +195,105 @@ export function toRecruiterJobDetailResponse(
   return {
     ...toRecruiterJobResponse(job, counts, today),
     scoredApplicationCount: counts.scoredApplicationCount ?? 0,
+  };
+}
+
+export const publicJobCompanySchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    description: z.string().nullable(),
+    website: z.string().nullable(),
+    address: z.string().nullable(),
+    size: companySizeSchema.nullable(),
+  })
+  .meta({ id: 'PublicJobCompany' });
+
+/** `PublicJobDetail` of api-spec.md section 3.4 (JOB-06). */
+export const publicJobDetailSchema = z
+  .object({
+    id: z.uuid(),
+    title: z.string(),
+    description: z.string(),
+    requirements: z.string(),
+    requiredSkills: z.array(z.string()),
+    niceToHaveSkills: z.array(z.string()),
+    location: z.string(),
+    workMode: workModeSchema,
+    level: jobLevelSchema,
+    salaryMin: z.number().int().nullable(),
+    salaryMax: z.number().int().nullable(),
+    currency: currencySchema,
+    deadline: z.iso.date(),
+    status: z.enum(['OPEN', 'CLOSED']),
+    publishedAt: z.iso.datetime(),
+    isAcceptingApplications: z.boolean(),
+    company: publicJobCompanySchema,
+    viewerHasApplied: z.boolean().nullable(),
+  })
+  .meta({ id: 'PublicJobDetail' });
+
+export type PublicJobDetailResponse = z.infer<typeof publicJobDetailSchema>;
+
+export interface PublicJobRow {
+  id: string;
+  title: string;
+  description: string;
+  requirements: string;
+  requiredSkills: string[];
+  niceToHaveSkills: string[];
+  location: string;
+  workMode: WorkModeValue;
+  level: JobLevelValue;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  currency: string;
+  deadline: Date;
+  status: JobStatusValue;
+  publishedAt: Date | null;
+  company: {
+    id: string;
+    name: string;
+    description: string | null;
+    website: string | null;
+    address: string | null;
+    size: CompanySizeValue | null;
+  };
+}
+
+export function toPublicJobDetailResponse(
+  job: PublicJobRow,
+  viewerHasApplied: boolean | null,
+  today: string = todayVn(),
+): PublicJobDetailResponse {
+  const deadline = formatDateOnly(job.deadline);
+  const status = job.status === 'OPEN' ? 'OPEN' : 'CLOSED';
+  return {
+    id: job.id,
+    title: job.title,
+    description: job.description,
+    requirements: job.requirements,
+    requiredSkills: job.requiredSkills,
+    niceToHaveSkills: job.niceToHaveSkills,
+    location: job.location,
+    workMode: job.workMode,
+    level: job.level,
+    salaryMin: job.salaryMin,
+    salaryMax: job.salaryMax,
+    currency: job.currency.trim() as 'VND',
+    deadline,
+    status,
+    publishedAt: (job.publishedAt ?? new Date(0)).toISOString(),
+    // JOB-03 AC2, AC4: accepting applications only when OPEN and not past deadline in VN time.
+    isAcceptingApplications: status === 'OPEN' && deadline >= today,
+    company: {
+      id: job.company.id,
+      name: job.company.name,
+      description: job.company.description,
+      website: job.company.website,
+      address: job.company.address,
+      size: job.company.size,
+    },
+    viewerHasApplied,
   };
 }

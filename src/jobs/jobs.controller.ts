@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -21,31 +22,47 @@ import {
 } from '@nestjs/swagger';
 import {
   CurrentUser,
+  OptionalUser,
   type AuthUser,
 } from '../auth/decorators/current-user.decorator.js';
+import { OptionalAuth } from '../auth/decorators/optional-auth.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import {
   createJobSchema,
   jobIdParamSchema,
+  publicJobDetailSchema,
   recruiterJobDetailSchema,
   recruiterJobSchema,
   updateJobSchema,
   type CreateJobBody,
+  type PublicJobDetailResponse,
   type RecruiterJobDetailResponse,
   type RecruiterJobResponse,
   type UpdateJobBody,
 } from './job.schemas.js';
 import { JobsService } from './jobs.service.js';
 
-/** Recruiter job mutations (JOB-02, JOB-03, api-spec.md section 3.4). */
+/** Recruiter job mutations and public job detail (JOB-02, JOB-03, JOB-06, api-spec.md section 3.4). */
 @ApiTags('jobs')
-@ApiBearerAuth()
-@Roles('RECRUITER')
 @Controller('jobs')
 export class JobsController {
   constructor(private readonly jobs: JobsService) {}
 
+  @Get(':id')
+  @OptionalAuth()
+  @ApiOkResponse({ standardSchema: publicJobDetailSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  getPublicJob(
+    @Param('id', { schema: jobIdParamSchema }) id: string,
+    @OptionalUser() viewer?: AuthUser,
+  ): Promise<PublicJobDetailResponse> {
+    return this.jobs.getPublicJob(id, viewer);
+  }
+
   @Post()
+  @Roles('RECRUITER')
+  @ApiBearerAuth()
   @ApiCreatedResponse({ standardSchema: recruiterJobSchema })
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
   @ApiForbiddenResponse({ description: 'FORBIDDEN' })
@@ -58,6 +75,8 @@ export class JobsController {
   }
 
   @Patch(':id')
+  @Roles('RECRUITER')
+  @ApiBearerAuth()
   @ApiOkResponse({ standardSchema: recruiterJobDetailSchema })
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
   @ApiForbiddenResponse({ description: 'FORBIDDEN' })
@@ -71,6 +90,8 @@ export class JobsController {
   }
 
   @Post(':id/publish')
+  @Roles('RECRUITER')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ standardSchema: recruiterJobSchema })
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
@@ -87,6 +108,8 @@ export class JobsController {
   }
 
   @Post(':id/close')
+  @Roles('RECRUITER')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ standardSchema: recruiterJobSchema })
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
@@ -101,6 +124,8 @@ export class JobsController {
   }
 
   @Post(':id/reopen')
+  @Roles('RECRUITER')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ standardSchema: recruiterJobSchema })
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
@@ -117,6 +142,8 @@ export class JobsController {
   }
 
   @Delete(':id')
+  @Roles('RECRUITER')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse()
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })

@@ -9,6 +9,7 @@ import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
+import { SearchModule } from './search/search.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     CompaniesModule,
     JobsModule,
+    SearchModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },
