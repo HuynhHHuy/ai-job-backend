@@ -2,11 +2,14 @@ import './common/validation/zod-locale.js';
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module.js';
+import { CompaniesModule } from './companies/companies.module.js';
 import { HttpErrorFilter } from './common/errors/http-error.filter.js';
 import { SchemaValidationPipe } from './common/validation/schema-validation.pipe.js';
 import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
+import { SearchModule } from './search/search.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -16,6 +19,9 @@ import { UsersModule } from './users/users.module.js';
     HealthModule,
     AuthModule,
     UsersModule,
+    CompaniesModule,
+    JobsModule,
+    SearchModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },
