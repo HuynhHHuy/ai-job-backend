@@ -1,6 +1,6 @@
 import { parseDateOnly, todayVn } from '../common/date-vn.js';
 import type { CompaniesRepository } from '../companies/companies.repository.js';
-import type { JobRow } from './job.schemas.js';
+import { createJobSchema, type JobRow } from './job.schemas.js';
 import type { JobsRepository } from './jobs.repository.js';
 import { JobsService, normalizeSkills } from './jobs.service.js';
 
@@ -48,15 +48,36 @@ describe('normalizeSkills (JOB-02 AC4)', () => {
   });
 });
 
+describe('createJobSchema (JOB-02)', () => {
+  it('rejects salary bounds above Postgres INT4 max', () => {
+    const base = {
+      title: 'Backend Fresher NodeJS',
+      description: 'Xây dựng API.',
+      requirements: 'Biết SQL.',
+      requiredSkills: ['nodejs'],
+      location: 'TP. Hồ Chí Minh',
+      workMode: 'HYBRID',
+      level: 'FRESHER',
+      deadline: TODAY,
+    };
+    expect(
+      createJobSchema.safeParse({ ...base, salaryMin: 2_147_483_648 }).success,
+    ).toBe(false);
+    expect(
+      createJobSchema.safeParse({ ...base, salaryMax: 2_147_483_648 }).success,
+    ).toBe(false);
+  });
+});
+
 describe('JobsService', () => {
   let jobsRepo: {
     findByIdForCompany: ReturnType<typeof vi.fn>;
     findPublicById: ReturnType<typeof vi.fn>;
     hasCandidateApplied: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
-    update: ReturnType<typeof vi.fn>;
-    updateStatus: ReturnType<typeof vi.fn>;
-    softDelete: ReturnType<typeof vi.fn>;
+    updateForCompany: ReturnType<typeof vi.fn>;
+    updateStatusForCompany: ReturnType<typeof vi.fn>;
+    softDeleteForCompany: ReturnType<typeof vi.fn>;
     hasApplications: ReturnType<typeof vi.fn>;
   };
   let companiesRepo: {
@@ -70,9 +91,9 @@ describe('JobsService', () => {
       findPublicById: vi.fn(),
       hasCandidateApplied: vi.fn().mockResolvedValue(false),
       create: vi.fn(),
-      update: vi.fn(),
-      updateStatus: vi.fn(),
-      softDelete: vi.fn(),
+      updateForCompany: vi.fn(),
+      updateStatusForCompany: vi.fn(),
+      softDeleteForCompany: vi.fn().mockResolvedValue(true),
       hasApplications: vi.fn().mockResolvedValue(false),
     };
     companiesRepo = {
@@ -188,7 +209,7 @@ describe('JobsService', () => {
           expect.objectContaining({ field: 'niceToHaveSkills' }),
         ]),
       });
-      expect(jobsRepo.update).not.toHaveBeenCalled();
+      expect(jobsRepo.updateForCompany).not.toHaveBeenCalled();
     });
 
     it('allows editing an expired OPEN job when deadline is omitted, and computes isExpired', async () => {
@@ -199,7 +220,7 @@ describe('JobsService', () => {
       });
       companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
       jobsRepo.findByIdForCompany.mockResolvedValue(expiredRow);
-      jobsRepo.update.mockResolvedValue({
+      jobsRepo.updateForCompany.mockResolvedValue({
         ...expiredRow,
         title: 'Tiêu đề đã sửa',
       });
@@ -245,7 +266,7 @@ describe('JobsService', () => {
       jobsRepo.findByIdForCompany.mockResolvedValue(
         makeJobRow({ status: 'DRAFT', deadline: parseDateOnly(TODAY) }),
       );
-      jobsRepo.updateStatus.mockResolvedValue(
+      jobsRepo.updateStatusForCompany.mockResolvedValue(
         makeJobRow({
           status: 'OPEN',
           deadline: parseDateOnly(TODAY),
@@ -255,8 +276,10 @@ describe('JobsService', () => {
 
       const res = await service.publishJob(USER_ID, JOB_ID);
 
-      expect(jobsRepo.updateStatus).toHaveBeenCalledWith(
+      expect(jobsRepo.updateStatusForCompany).toHaveBeenCalledWith(
         JOB_ID,
+        COMPANY_ID,
+        'DRAFT',
         'OPEN',
         expect.any(Date),
       );
@@ -296,13 +319,18 @@ describe('JobsService', () => {
       jobsRepo.findByIdForCompany.mockResolvedValue(
         makeJobRow({ status: 'OPEN', publishedAt: NOW }),
       );
-      jobsRepo.updateStatus.mockResolvedValue(
+      jobsRepo.updateStatusForCompany.mockResolvedValue(
         makeJobRow({ status: 'CLOSED', publishedAt: NOW }),
       );
 
       const res = await service.closeJob(USER_ID, JOB_ID);
 
-      expect(jobsRepo.updateStatus).toHaveBeenCalledWith(JOB_ID, 'CLOSED');
+      expect(jobsRepo.updateStatusForCompany).toHaveBeenCalledWith(
+        JOB_ID,
+        COMPANY_ID,
+        'OPEN',
+        'CLOSED',
+      );
       expect(res.status).toBe('CLOSED');
     });
 
@@ -330,7 +358,7 @@ describe('JobsService', () => {
           deadline: parseDateOnly(FUTURE_DEADLINE),
         }),
       );
-      jobsRepo.updateStatus.mockResolvedValue(
+      jobsRepo.updateStatusForCompany.mockResolvedValue(
         makeJobRow({
           status: 'OPEN',
           publishedAt: NOW,
@@ -340,7 +368,12 @@ describe('JobsService', () => {
 
       const res = await service.reopenJob(USER_ID, JOB_ID);
 
-      expect(jobsRepo.updateStatus).toHaveBeenCalledWith(JOB_ID, 'OPEN');
+      expect(jobsRepo.updateStatusForCompany).toHaveBeenCalledWith(
+        JOB_ID,
+        COMPANY_ID,
+        'CLOSED',
+        'OPEN',
+      );
       expect(res.status).toBe('OPEN');
       expect(res.publishedAt).toBe(NOW.toISOString());
     });
@@ -382,8 +415,9 @@ describe('JobsService', () => {
 
       await service.deleteJob(USER_ID, JOB_ID);
 
-      expect(jobsRepo.softDelete).toHaveBeenCalledWith(
+      expect(jobsRepo.softDeleteForCompany).toHaveBeenCalledWith(
         JOB_ID,
+        COMPANY_ID,
         expect.any(Date),
       );
     });
@@ -397,7 +431,43 @@ describe('JobsService', () => {
         status: 422,
         code: 'JOB_HAS_APPLICATIONS',
       });
-      expect(jobsRepo.softDelete).not.toHaveBeenCalled();
+      expect(jobsRepo.softDeleteForCompany).not.toHaveBeenCalled();
+    });
+
+    it('handles concurrent delete/transition conflicts atomically', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+
+      // Concurrent publish: atomic update misses because another request already published.
+      jobsRepo.findByIdForCompany
+        .mockResolvedValueOnce(
+          makeJobRow({ status: 'DRAFT', deadline: parseDateOnly(TODAY) }),
+        )
+        .mockResolvedValueOnce(
+          makeJobRow({ status: 'OPEN', publishedAt: NOW }),
+        );
+      jobsRepo.updateStatusForCompany.mockResolvedValueOnce(null);
+
+      await expect(service.publishJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'INVALID_STATUS_TRANSITION',
+        meta: { currentStatus: 'OPEN' },
+      });
+
+      // Concurrent soft-delete during update returns 404 JOB_NOT_FOUND.
+      jobsRepo.findByIdForCompany.mockResolvedValueOnce(makeJobRow());
+      jobsRepo.updateForCompany.mockResolvedValueOnce(null);
+      await expect(
+        service.updateJob(USER_ID, JOB_ID, { title: 'Tiêu đề mới' }),
+      ).rejects.toMatchObject({ status: 404, code: 'JOB_NOT_FOUND' });
+
+      // Concurrent soft-delete during delete returns 404 JOB_NOT_FOUND.
+      jobsRepo.findByIdForCompany.mockResolvedValueOnce(makeJobRow());
+      jobsRepo.hasApplications.mockResolvedValueOnce(false);
+      jobsRepo.softDeleteForCompany.mockResolvedValueOnce(false);
+      await expect(service.deleteJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 404,
+        code: 'JOB_NOT_FOUND',
+      });
     });
   });
 

@@ -26,6 +26,9 @@ export const currencySchema = z.literal('VND');
 
 export const jobIdParamSchema = z.uuid();
 
+/** PostgreSQL INT4 upper bound, shared by job body and search query schemas. */
+export const MAX_INT32 = 2_147_483_647;
+
 const titleSchema = z.string().trim().min(5).max(150);
 const descriptionSchema = z.string().trim().min(1).max(10_000);
 const requirementsSchema = z.string().trim().min(1).max(10_000);
@@ -33,7 +36,7 @@ const skillItemSchema = z.string().trim().min(1).max(50);
 const requiredSkillsSchema = z.array(skillItemSchema).min(1).max(15);
 const niceToHaveSkillsSchema = z.array(skillItemSchema).max(15);
 const locationSchema = z.string().trim().min(2).max(100);
-const salaryBoundSchema = z.number().int().min(0);
+const salaryBoundSchema = z.number().int().min(0).max(MAX_INT32);
 const deadlineSchema = z.iso.date();
 
 /** Request body of `POST /jobs` (JOB-02, api-spec.md section 3.4). */

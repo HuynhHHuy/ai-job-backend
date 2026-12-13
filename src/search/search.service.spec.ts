@@ -1,6 +1,6 @@
 import { parseDateOnly } from '../common/date-vn.js';
 import { escapeLike, type SearchRepository } from './search.repository.js';
-import type { JobCardRow } from './search.schemas.js';
+import { searchJobsQuerySchema, type JobCardRow } from './search.schemas.js';
 import { SearchService } from './search.service.js';
 
 const NOW = new Date('2026-12-13T00:00:00.000Z');
@@ -23,6 +23,35 @@ const ROW: JobCardRow = {
 describe('escapeLike', () => {
   it('escapes %, _, and \\ literally', () => {
     expect(escapeLike('100%_a\\b')).toBe('100\\%\\_a\\\\b');
+  });
+});
+
+describe('searchJobsQuerySchema (JOB-05)', () => {
+  it('treats empty numeric query params as undefined instead of 0', () => {
+    const parsed = searchJobsQuerySchema.parse({
+      salaryMin: '',
+      salaryMax: '',
+      page: '',
+      pageSize: '',
+    });
+    expect(parsed).toEqual({
+      salaryMin: undefined,
+      salaryMax: undefined,
+      page: undefined,
+      pageSize: undefined,
+    });
+  });
+
+  it('rejects salary above INT4 max and page above 10,000', () => {
+    expect(
+      searchJobsQuerySchema.safeParse({ salaryMin: '2147483648' }).success,
+    ).toBe(false);
+    expect(
+      searchJobsQuerySchema.safeParse({ salaryMax: '2147483648' }).success,
+    ).toBe(false);
+    expect(searchJobsQuerySchema.safeParse({ page: '10001' }).success).toBe(
+      false,
+    );
   });
 });
 
