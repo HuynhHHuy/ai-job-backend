@@ -202,7 +202,14 @@ export class JobsService {
       }
     }
 
-    const updated = await this.jobs.update(existing.id, updateData);
+    const updated = await this.jobs.updateForCompany(
+      existing.id,
+      existing.companyId,
+      updateData,
+    );
+    if (!updated) {
+      throw JobsErrors.jobNotFound();
+    }
     return toRecruiterJobDetailResponse(updated, undefined, today);
   }
 
@@ -251,7 +258,16 @@ export class JobsService {
       throw JobsErrors.jobDeadlinePassed();
     }
 
-    const updated = await this.jobs.updateStatus(job.id, 'OPEN', new Date());
+    const updated = await this.jobs.updateStatusForCompany(
+      job.id,
+      job.companyId,
+      'DRAFT',
+      'OPEN',
+      new Date(),
+    );
+    if (!updated) {
+      throw await this.classifyTransitionConflict(job.id, job.companyId);
+    }
     return toRecruiterJobResponse(updated, undefined, today);
   }
 
@@ -262,7 +278,15 @@ export class JobsService {
       throw JobsErrors.invalidStatusTransition(job.status);
     }
 
-    const updated = await this.jobs.updateStatus(job.id, 'CLOSED');
+    const updated = await this.jobs.updateStatusForCompany(
+      job.id,
+      job.companyId,
+      'OPEN',
+      'CLOSED',
+    );
+    if (!updated) {
+      throw await this.classifyTransitionConflict(job.id, job.companyId);
+    }
     return toRecruiterJobResponse(updated);
   }
 
@@ -284,7 +308,15 @@ export class JobsService {
       throw JobsErrors.jobDeadlinePassed();
     }
 
-    const updated = await this.jobs.updateStatus(job.id, 'OPEN');
+    const updated = await this.jobs.updateStatusForCompany(
+      job.id,
+      job.companyId,
+      'CLOSED',
+      'OPEN',
+    );
+    if (!updated) {
+      throw await this.classifyTransitionConflict(job.id, job.companyId);
+    }
     return toRecruiterJobResponse(updated, undefined, today);
   }
 
@@ -294,7 +326,22 @@ export class JobsService {
     if (await this.jobs.hasApplications(job.id)) {
       throw JobsErrors.jobHasApplications();
     }
-    await this.jobs.softDelete(job.id, new Date());
+    const deleted = await this.jobs.softDeleteForCompany(
+      job.id,
+      job.companyId,
+      new Date(),
+    );
+    if (!deleted) {
+      throw JobsErrors.jobNotFound();
+    }
+  }
+
+  /** Distinguishes a concurrent delete (404) from a concurrent status change (422). */
+  private async classifyTransitionConflict(jobId: string, companyId: string) {
+    const latest = await this.jobs.findByIdForCompany(jobId, companyId);
+    return latest
+      ? JobsErrors.invalidStatusTransition(latest.status)
+      : JobsErrors.jobNotFound();
   }
 
   private async findOwnedJobOrThrow(userId: string, jobId: string) {
