@@ -53,6 +53,9 @@ describe('JobsService', () => {
     findByIdForCompany: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    updateStatus: ReturnType<typeof vi.fn>;
+    softDelete: ReturnType<typeof vi.fn>;
+    hasApplications: ReturnType<typeof vi.fn>;
   };
   let companiesRepo: {
     findByOwnerId: ReturnType<typeof vi.fn>;
@@ -64,6 +67,9 @@ describe('JobsService', () => {
       findByIdForCompany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateStatus: vi.fn(),
+      softDelete: vi.fn(),
+      hasApplications: vi.fn().mockResolvedValue(false),
     };
     companiesRepo = {
       findByOwnerId: vi.fn(),
@@ -226,6 +232,168 @@ describe('JobsService', () => {
 
       expect(res.id).toBe(JOB_ID);
       expect(res.scoredApplicationCount).toBe(0);
+    });
+  });
+
+  describe('publishJob (JOB-03, BR-04)', () => {
+    it('publishes a DRAFT job with valid deadline and records publishedAt', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({ status: 'DRAFT', deadline: parseDateOnly(TODAY) }),
+      );
+      jobsRepo.updateStatus.mockResolvedValue(
+        makeJobRow({
+          status: 'OPEN',
+          deadline: parseDateOnly(TODAY),
+          publishedAt: NOW,
+        }),
+      );
+
+      const res = await service.publishJob(USER_ID, JOB_ID);
+
+      expect(jobsRepo.updateStatus).toHaveBeenCalledWith(
+        JOB_ID,
+        'OPEN',
+        expect.any(Date),
+      );
+      expect(res.status).toBe('OPEN');
+      expect(res.publishedAt).toBe(NOW.toISOString());
+    });
+
+    it('rejects non-DRAFT jobs with 422 INVALID_STATUS_TRANSITION and currentStatus', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({ status: 'OPEN' }),
+      );
+
+      await expect(service.publishJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'INVALID_STATUS_TRANSITION',
+        meta: { currentStatus: 'OPEN' },
+      });
+    });
+
+    it('rejects a DRAFT job whose deadline has passed with 422 JOB_DEADLINE_PASSED', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({ status: 'DRAFT', deadline: parseDateOnly(PAST_DEADLINE) }),
+      );
+
+      await expect(service.publishJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'JOB_DEADLINE_PASSED',
+      });
+    });
+  });
+
+  describe('closeJob (JOB-03 AC1, BR-04)', () => {
+    it('closes an OPEN job', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({ status: 'OPEN', publishedAt: NOW }),
+      );
+      jobsRepo.updateStatus.mockResolvedValue(
+        makeJobRow({ status: 'CLOSED', publishedAt: NOW }),
+      );
+
+      const res = await service.closeJob(USER_ID, JOB_ID);
+
+      expect(jobsRepo.updateStatus).toHaveBeenCalledWith(JOB_ID, 'CLOSED');
+      expect(res.status).toBe('CLOSED');
+    });
+
+    it('rejects non-OPEN jobs with 422 INVALID_STATUS_TRANSITION', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({ status: 'DRAFT' }),
+      );
+
+      await expect(service.closeJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'INVALID_STATUS_TRANSITION',
+        meta: { currentStatus: 'DRAFT' },
+      });
+    });
+  });
+
+  describe('reopenJob (JOB-03 AC5, BR-04)', () => {
+    it('reopens a CLOSED job without changing publishedAt', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({
+          status: 'CLOSED',
+          publishedAt: NOW,
+          deadline: parseDateOnly(FUTURE_DEADLINE),
+        }),
+      );
+      jobsRepo.updateStatus.mockResolvedValue(
+        makeJobRow({
+          status: 'OPEN',
+          publishedAt: NOW,
+          deadline: parseDateOnly(FUTURE_DEADLINE),
+        }),
+      );
+
+      const res = await service.reopenJob(USER_ID, JOB_ID);
+
+      expect(jobsRepo.updateStatus).toHaveBeenCalledWith(JOB_ID, 'OPEN');
+      expect(res.status).toBe('OPEN');
+      expect(res.publishedAt).toBe(NOW.toISOString());
+    });
+
+    it('rejects a CLOSED job with past deadline (422 JOB_DEADLINE_PASSED)', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({
+          status: 'CLOSED',
+          deadline: parseDateOnly(PAST_DEADLINE),
+        }),
+      );
+
+      await expect(service.reopenJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'JOB_DEADLINE_PASSED',
+      });
+    });
+
+    it('rejects non-CLOSED jobs with 422 INVALID_STATUS_TRANSITION', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(
+        makeJobRow({ status: 'OPEN', deadline: parseDateOnly(PAST_DEADLINE) }),
+      );
+
+      await expect(service.reopenJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'INVALID_STATUS_TRANSITION',
+        meta: { currentStatus: 'OPEN' },
+      });
+    });
+  });
+
+  describe('deleteJob (JOB-03 AC3)', () => {
+    it('soft-deletes a job without applications', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(makeJobRow());
+      jobsRepo.hasApplications.mockResolvedValue(false);
+
+      await service.deleteJob(USER_ID, JOB_ID);
+
+      expect(jobsRepo.softDelete).toHaveBeenCalledWith(
+        JOB_ID,
+        expect.any(Date),
+      );
+    });
+
+    it('rejects deleting a job that already has applications (422 JOB_HAS_APPLICATIONS)', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(makeJobRow());
+      jobsRepo.hasApplications.mockResolvedValue(true);
+
+      await expect(service.deleteJob(USER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 422,
+        code: 'JOB_HAS_APPLICATIONS',
+      });
+      expect(jobsRepo.softDelete).not.toHaveBeenCalled();
     });
   });
 });
