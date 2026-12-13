@@ -47,13 +47,12 @@ export class SearchRepository {
     if (params.q) {
       const pattern = `%${escapeLike(params.q)}%`;
       const lowerQ = params.q.toLowerCase();
+      // Uses all 4 GIN indexes: gin_trgm_ops on title/description and array GIN on both skill lists.
       conditions.push(Prisma.sql`(
         j.title ILIKE ${pattern} ESCAPE '\\'
         OR j.description ILIKE ${pattern} ESCAPE '\\'
-        OR ${lowerQ} = ANY(j.required_skills)
-        OR ${lowerQ} = ANY(j.nice_to_have_skills)
-        OR EXISTS (SELECT 1 FROM unnest(j.required_skills) AS s WHERE s ILIKE ${pattern} ESCAPE '\\')
-        OR EXISTS (SELECT 1 FROM unnest(j.nice_to_have_skills) AS s WHERE s ILIKE ${pattern} ESCAPE '\\')
+        OR j.required_skills @> ARRAY[${lowerQ}]::text[]
+        OR j.nice_to_have_skills @> ARRAY[${lowerQ}]::text[]
       )`);
     }
 

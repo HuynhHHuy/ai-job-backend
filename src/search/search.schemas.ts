@@ -3,6 +3,7 @@ import { formatDateOnly } from '../common/date-vn.js';
 import {
   currencySchema,
   jobLevelSchema,
+  MAX_INT32,
   workModeSchema,
   type JobLevelValue,
   type WorkModeValue,
@@ -14,6 +15,13 @@ export type SearchMode = z.infer<typeof searchModeSchema>;
 export const searchSortSchema = z.enum(['newest', 'salary']);
 export type SearchSort = z.infer<typeof searchSortSchema>;
 
+/** Treats empty query strings (`?salaryMin=`) as absent instead of coercing to 0. */
+const optionalQueryInt = (min: number, max: number) =>
+  z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number().int().min(min).max(max).optional(),
+  );
+
 /** Query parameters of `GET /search/jobs` (JOB-05, api-spec.md section 3.5). */
 export const searchJobsQuerySchema = z
   .strictObject({
@@ -22,11 +30,11 @@ export const searchJobsQuerySchema = z
     location: z.string().trim().max(100).optional(),
     workMode: workModeSchema.optional(),
     level: jobLevelSchema.optional(),
-    salaryMin: z.coerce.number().int().min(0).optional(),
-    salaryMax: z.coerce.number().int().min(0).optional(),
+    salaryMin: optionalQueryInt(0, MAX_INT32),
+    salaryMax: optionalQueryInt(0, MAX_INT32),
     sort: searchSortSchema.optional(),
-    page: z.coerce.number().int().min(1).optional(),
-    pageSize: z.coerce.number().int().min(1).max(100).optional(),
+    page: optionalQueryInt(1, 10_000),
+    pageSize: optionalQueryInt(1, 100),
   })
   .meta({ id: 'SearchJobsQuery' });
 
