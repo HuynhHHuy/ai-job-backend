@@ -358,6 +358,12 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           .expect(400);
         expect(hugePage.body).toMatchObject({ code: 'VALIDATION_ERROR' });
 
+        // NUL would reach PostgreSQL and answer 500.
+        const nul = await request(http)
+          .get('/api/v1/search/jobs?q=%00')
+          .expect(400);
+        expect(nul.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+
         // Unknown query parameter rejected (api-spec.md section 1.4).
         const badParam = await request(http)
           .get('/api/v1/search/jobs')

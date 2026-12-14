@@ -46,6 +46,18 @@ describe('SchemaValidationPipe', () => {
     ]);
   });
 
+  it('refuses NUL characters, which PostgreSQL cannot store', async () => {
+    const schema = z.strictObject({
+      q: z.string(),
+      skills: z.array(z.string()),
+    });
+    const error = await errorOf(
+      pipe.transform({ q: 'ok', skills: ['a\0'] }, { type: 'body', schema }),
+    );
+    expect(error.status).toBe(400);
+    expect(error.details.map((d) => d.field)).toEqual(['skills']);
+  });
+
   it('leaves parameters without a schema untouched', async () => {
     await expect(
       pipe.transform('raw', { type: 'query', data: 'q' }),
