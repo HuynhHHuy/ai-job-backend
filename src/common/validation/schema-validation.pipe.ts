@@ -7,6 +7,16 @@ import {
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { AppError, ErrorDetail } from '../errors/app-error.js';
 
+/** PostgreSQL text cannot hold NUL: letting it through ends in a 500. */
+function hasNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\0');
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.values(value).some(hasNul)
+  );
+}
+
 class SchemaIssues {
   constructor(readonly issues: readonly StandardSchemaV1.Issue[]) {}
 }
@@ -30,7 +40,22 @@ export class SchemaValidationPipe extends StandardSchemaValidationPipe {
     metadata: ArgumentMetadata,
   ): Promise<T> {
     try {
-      return await super.transform(value, metadata);
+      const parsed = await super.transform(value, metadata);
+      // Checked after parsing, so the walk is only as deep as the schema.
+      if (metadata.schema && hasNul(parsed)) {
+        const bad =
+          typeof parsed === 'object'
+            ? Object.entries(parsed as object).filter(([, v]) => hasNul(v))
+            : [[undefined]];
+        throw validationError(
+          bad.map(([key]) => ({
+            path: key === undefined ? [] : [key as string],
+            message: 'Không được chứa ký tự NUL',
+          })),
+          metadata.data,
+        );
+      }
+      return parsed;
     } catch (error) {
       if (error instanceof SchemaIssues) {
         throw validationError(error.issues, metadata.data);
