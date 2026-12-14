@@ -282,6 +282,17 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           (bySkill.body as { data: { id: string }[] }).data.map((j) => j.id),
         ).toEqual([jobHigh]);
 
+        // Part of a skill matches too (JOB-05 AC3): 'kube' finds 'kubernetes'.
+        const bySkillPart = await request(http)
+          .get('/api/v1/search/jobs')
+          .query({ q: 'Kube' })
+          .expect(200);
+        expect(
+          (bySkillPart.body as { data: { id: string }[] }).data.map(
+            (j) => j.id,
+          ),
+        ).toEqual([jobHigh]);
+
         // Filter by location (case-insensitive substring) + workMode + level.
         const byFilters = await request(http)
           .get('/api/v1/search/jobs')

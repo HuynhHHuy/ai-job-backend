@@ -46,13 +46,14 @@ export class SearchRepository {
 
     if (params.q) {
       const pattern = `%${escapeLike(params.q)}%`;
-      const lowerQ = params.q.toLowerCase();
-      // Uses all 4 GIN indexes: gin_trgm_ops on title/description and array GIN on both skill lists.
+      // Skills match on a substring like title and description (JOB-05 AC3:
+      // `q=node` finds `nodejs`), so the skill arrays are scanned, not indexed.
+      // shortcut: unnest scan per row, fine at ~10k jobs (S7-03); past that, add a trigram index on the joined skills.
       conditions.push(Prisma.sql`(
         j.title ILIKE ${pattern} ESCAPE '\\'
         OR j.description ILIKE ${pattern} ESCAPE '\\'
-        OR j.required_skills @> ARRAY[${lowerQ}]::text[]
-        OR j.nice_to_have_skills @> ARRAY[${lowerQ}]::text[]
+        OR EXISTS (SELECT 1 FROM unnest(j.required_skills) AS s WHERE s ILIKE ${pattern} ESCAPE '\\')
+        OR EXISTS (SELECT 1 FROM unnest(j.nice_to_have_skills) AS s WHERE s ILIKE ${pattern} ESCAPE '\\')
       )`);
     }
 
