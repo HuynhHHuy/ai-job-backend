@@ -164,6 +164,7 @@ Theo ADR-003 và requirements mục 3.5: request không chờ LLM sinh văn bả
 | `COMPANY_REQUIRED` | 422 | Recruiter chưa có company mà tạo tin | `POST /jobs` | JOB-01 AC1 |
 | `JOB_NOT_OPEN` | 422 | Tin `CLOSED` hoặc `OPEN` nhưng quá hạn | `POST /jobs/:jobId/applications`, `POST /cv-suggestions` | APP-01 AC2, JOB-03 AC1–AC2 |
 | `JOB_DEADLINE_PASSED` | 422 | Đăng hoặc mở lại tin khi `deadline` < hôm nay (giờ Việt Nam) | `POST /jobs/:id/publish`, `POST /jobs/:id/reopen` | JOB-03 AC4–AC5, BR-04, BR-08 |
+| `JOB_MODIFIED` | 409 | Tin vừa được request khác thay đổi trong lúc đang sửa | `PATCH /jobs/:id` | JOB-03 |
 | `JOB_HAS_APPLICATIONS` | 422 | Xoá tin đã có đơn | `DELETE /jobs/:id` | JOB-03 AC3 |
 | `INVALID_STATUS_TRANSITION` | 422 | Bước chuyển trạng thái tin hoặc đơn không có trong bảng chuyển; `meta.currentStatus` là trạng thái hiện tại | `POST /jobs/:id/publish`, `/close`, `/reopen`; `POST /applications/:id/withdraw`; `PATCH /applications/:id/status` | BR-04, BR-05, APP-03 AC2, APP-05 AC2, UC-17 E2–E3 |
 | `CV_LIMIT_REACHED` | 422 | Đã có 5 CV chưa ẩn | `POST /cvs` | CV-01 AC2 |
@@ -352,8 +353,8 @@ type JobContent = {
   location: string;            // 2–100 ký tự
   workMode: 'ONSITE' | 'HYBRID' | 'REMOTE';
   level: 'INTERN' | 'FRESHER' | 'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'LEAD';
-  salaryMin: number | null;    // số nguyên ≥ 0
-  salaryMax: number | null;    // ≥ salaryMin khi cả hai có giá trị (JOB-02 AC2)
+  salaryMin: number | null;    // số nguyên 0–2.147.483.647
+  salaryMax: number | null;    // ≤ 2.147.483.647, ≥ salaryMin khi cả hai có giá trị (JOB-02 AC2)
   currency: 'VND';             // mặc định VND (xem OQ-20)
   deadline: string;            // YYYY-MM-DD, ≥ hôm nay theo giờ Việt Nam (xem OQ-10)
 };
@@ -377,7 +378,7 @@ type RecruiterJob = JobContent & {
 - `POST /jobs` body `JobContent` (đủ trường, trừ `salaryMin`, `salaryMax` có thể `null`, `niceToHaveSkills` mặc định `[]`, `currency` mặc định `VND`). Tin mới ở `DRAFT` (JOB-02 AC1). → `201 RecruiterJob`. Chưa có company → `422 COMPANY_REQUIRED`.
 - `PATCH /jobs/:id` body: một phần `JobContent`. Sửa được ở mọi trạng thái (kể cả `CLOSED`, để gia hạn trước khi mở lại — JOB-03 AC5). Kiểm tra lại toàn bộ ràng buộc trên **kết quả sau khi ghép** với dữ liệu cũ; `deadline` chỉ bị kiểm tra "≥ hôm nay" khi có trong body (sửa mô tả của tin đã quá hạn không bị chặn vì hạn cũ). → `200 RecruiterJob` (kèm `scoredApplicationCount` như `GET /me/jobs/:id`, để frontend đề nghị "Chấm lại tất cả" sau khi lưu — JOB-03 AC6).
 - Việc đi kèm: tin `OPEN` đổi nội dung dùng để embed → đẩy job `job-embed` (AI-03 AC1); đơn đã chấm **không** tự chấm lại (business-analysis 5.1).
-- Lỗi: `400 VALIDATION_ERROR` (độ dài, lương, hạn nộp, kỹ năng — hiện cạnh từng ô trên W11), `401`, `403 FORBIDDEN`, `404 JOB_NOT_FOUND` (PATCH: tin không thuộc company hoặc đã xoá).
+- Lỗi: `400 VALIDATION_ERROR` (độ dài, lương, hạn nộp, kỹ năng — hiện cạnh từng ô trên W11), `401`, `403 FORBIDDEN`, `404 JOB_NOT_FOUND` (PATCH: tin không thuộc company hoặc đã xoá), `409 JOB_MODIFIED` (PATCH: tin đổi giữa lúc đọc và ghi; client tải lại rồi gửi lại).
 
 #### POST /jobs/:id/publish · /close · /reopen
 
@@ -474,9 +475,9 @@ Tìm theo từ khoá (JOB-05, UC-05) hoặc theo mô tả tự nhiên (AI-03, UC
 | `location` | string, ≤ 100 ký tự | Chứa chuỗi này, không phân biệt hoa thường (xem OQ-20) |
 | `workMode` | enum `work_mode` | |
 | `level` | enum `job_level` | |
-| `salaryMin`, `salaryMax` | số nguyên ≥ 0 | Khoảng lương mong muốn; tin khớp khi khoảng lương của tin giao với khoảng này; có lọc lương thì tin không ghi lương bị loại (xem OQ-20). `salaryMin` ≤ `salaryMax` |
+| `salaryMin`, `salaryMax` | số nguyên 0–2.147.483.647, để trống = không lọc | Khoảng lương mong muốn; tin khớp khi khoảng lương của tin giao với khoảng này; có lọc lương thì tin không ghi lương bị loại (xem OQ-20). `salaryMin` ≤ `salaryMax` |
 | `sort` | `newest` \| `salary` | Chỉ cho `keyword`; mặc định `newest` (`publishedAt` giảm dần); `salary` theo `salaryMax` giảm dần, tin không ghi lương xếp cuối (JOB-05 AC2). Với `semantic` luôn xếp theo độ tương đồng, `sort` bị bỏ qua |
-| `page`, `pageSize` | | Mặc định 20, tối đa 100 (JOB-05 AC2) |
+| `page`, `pageSize` | | `page` mặc định 1, tối đa 10.000; `pageSize` mặc định 20, tối đa 100 (JOB-05 AC2). Để trống = mặc định |
 
 Response `200`:
 

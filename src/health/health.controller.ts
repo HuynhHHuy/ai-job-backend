@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Inject,
   Logger,
   Res,
   ServiceUnavailableException,
@@ -11,8 +12,10 @@ import {
   HealthIndicatorService,
 } from '@nestjs/terminus';
 import type { Response } from 'express';
+import type { Redis } from 'ioredis';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { REDIS } from '../redis/redis.module.js';
 
 /**
  * Probes for the platform and uptime checks (api-spec.md section 3.10,
@@ -30,6 +33,7 @@ export class HealthController {
     private readonly health: HealthCheckService,
     private readonly indicators: HealthIndicatorService,
     private readonly prisma: PrismaService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   /** Liveness: the process answers. Checks no dependency. */
@@ -39,8 +43,8 @@ export class HealthController {
   }
 
   /**
-   * Readiness: 200 when every dependency answers, 503 otherwise. Redis and
-   * storage join in S3-05 and S3-01.
+   * Readiness: 200 when every dependency answers, 503 otherwise. Storage
+   * joins in S3-01.
    */
   @Get('ready')
   async ready(
@@ -58,6 +62,14 @@ export class HealthController {
             })
             .withTimeout(1000)
             .withFailureData((error) => this.hideCause('database', error)),
+        () =>
+          this.indicators
+            .check('redis')
+            .attempt(async () => {
+              await this.redis.ping();
+            })
+            .withTimeout(1000)
+            .withFailureData((error) => this.hideCause('redis', error)),
       ]);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) {

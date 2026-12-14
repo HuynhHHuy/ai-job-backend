@@ -37,13 +37,13 @@ describe('Health (e2e)', () => {
     await request(http).get('/api/v1/health/ready').expect(404);
   });
 
-  it.runIf(process.env.HAS_DATABASE)(
-    'GET /health/ready answers 200 with the database up',
+  it.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
+    'GET /health/ready answers 200 with the database and Redis up',
     async () => {
       const res = await request(http).get('/health/ready').expect(200);
       expect(res.body).toMatchObject({
         status: 'ok',
-        info: { database: { status: 'up' } },
+        info: { database: { status: 'up' }, redis: { status: 'up' } },
       });
     },
   );

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -81,6 +82,7 @@ export class JobsController {
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
   @ApiForbiddenResponse({ description: 'FORBIDDEN' })
   @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'JOB_MODIFIED' })
   updateJob(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: jobIdParamSchema }) id: string,

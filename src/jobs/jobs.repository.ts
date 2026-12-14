@@ -129,14 +129,18 @@ export class JobsRepository {
     return this.prisma.job.create({ data, select: JOB_COLUMNS });
   }
 
-  /** Atomic update guarded by owner company and `deleted_at IS NULL`. */
+  /**
+   * Writes only if the row is still the one the caller validated against
+   * (`updatedAt` unchanged), so two edits can't combine into an invalid job.
+   */
   async updateForCompany(
     id: string,
     companyId: string,
+    expectedUpdatedAt: Date,
     data: UpdateJobData,
   ): Promise<JobRow | null> {
     const rows = await this.prisma.job.updateManyAndReturn({
-      where: { id, companyId, deletedAt: null },
+      where: { id, companyId, deletedAt: null, updatedAt: expectedUpdatedAt },
       data,
       select: JOB_COLUMNS,
     });

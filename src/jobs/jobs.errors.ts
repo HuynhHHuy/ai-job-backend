@@ -16,6 +16,12 @@ export const JobsErrors = {
       'JOB_NOT_FOUND',
       'Không tìm thấy tin tuyển dụng',
     ),
+  jobModified: () =>
+    new AppError(
+      HttpStatus.CONFLICT,
+      'JOB_MODIFIED',
+      'Tin vừa được thay đổi ở nơi khác, vui lòng tải lại và thử lại',
+    ),
   validationError: (details: ErrorDetail[]) =>
     new AppError(
       HttpStatus.BAD_REQUEST,

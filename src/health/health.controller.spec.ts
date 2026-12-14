@@ -2,15 +2,18 @@ import { Test } from '@nestjs/testing';
 import { TerminusModule } from '@nestjs/terminus';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { REDIS } from '../redis/redis.module.js';
 import { HealthController } from './health.controller.js';
 
 describe('HealthController', () => {
   const queryRaw = vi.fn<(query: TemplateStringsArray) => Promise<unknown>>();
+  const ping = vi.fn<() => Promise<string>>();
   let controller: HealthController;
   let res: { status: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     queryRaw.mockReset();
+    ping.mockReset().mockResolvedValue('PONG');
     const moduleRef = await Test.createTestingModule({
       imports: [TerminusModule.forRoot({ logger: false })],
       controllers: [HealthController],
@@ -19,6 +22,7 @@ describe('HealthController', () => {
           provide: PrismaService,
           useValue: { $queryRaw: queryRaw },
         },
+        { provide: REDIS, useValue: { ping } },
       ],
     }).compile();
     controller = moduleRef.get(HealthController);
@@ -61,6 +65,18 @@ describe('HealthController', () => {
     expect(JSON.stringify(result)).not.toMatch(
       /10\.0\.0\.5|secret|ECONNREFUSED 10/,
     );
+  });
+
+  it('answers 503 when Redis is down', async () => {
+    queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+    ping.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+    const result = await ready();
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(result).toMatchObject({
+      error: { redis: { status: 'down', message: 'Không kết nối được' } },
+    });
   });
 
   it('is down when the database is slower than the timeout', async () => {
