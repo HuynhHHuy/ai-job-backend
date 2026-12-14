@@ -205,10 +205,15 @@ export class JobsService {
     const updated = await this.jobs.updateForCompany(
       existing.id,
       existing.companyId,
+      existing.updatedAt,
       updateData,
     );
     if (!updated) {
-      throw JobsErrors.jobNotFound();
+      const stillThere = await this.jobs.findByIdForCompany(
+        existing.id,
+        existing.companyId,
+      );
+      throw stillThere ? JobsErrors.jobModified() : JobsErrors.jobNotFound();
     }
     return toRecruiterJobDetailResponse(updated, undefined, today);
   }

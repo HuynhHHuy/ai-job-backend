@@ -377,6 +377,9 @@
           },
           "404": {
             "description": "JOB_NOT_FOUND"
+          },
+          "409": {
+            "description": "JOB_MODIFIED"
           }
         },
         "security": [

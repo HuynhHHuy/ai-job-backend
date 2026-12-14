@@ -460,6 +460,21 @@ describe('JobsService', () => {
         service.updateJob(USER_ID, JOB_ID, { title: 'Tiêu đề mới' }),
       ).rejects.toMatchObject({ status: 404, code: 'JOB_NOT_FOUND' });
 
+      // Another edit landed first: the job still exists, so 409.
+      jobsRepo.findByIdForCompany
+        .mockResolvedValueOnce(makeJobRow())
+        .mockResolvedValueOnce(makeJobRow());
+      jobsRepo.updateForCompany.mockResolvedValueOnce(null);
+      await expect(
+        service.updateJob(USER_ID, JOB_ID, { title: 'Tiêu đề mới' }),
+      ).rejects.toMatchObject({ status: 409, code: 'JOB_MODIFIED' });
+      expect(jobsRepo.updateForCompany).toHaveBeenLastCalledWith(
+        JOB_ID,
+        COMPANY_ID,
+        makeJobRow().updatedAt,
+        { title: 'Tiêu đề mới' },
+      );
+
       // Concurrent soft-delete during delete returns 404 JOB_NOT_FOUND.
       jobsRepo.findByIdForCompany.mockResolvedValueOnce(makeJobRow());
       jobsRepo.hasApplications.mockResolvedValueOnce(false);
