@@ -282,6 +282,17 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           (bySkill.body as { data: { id: string }[] }).data.map((j) => j.id),
         ).toEqual([jobHigh]);
 
+        // Part of a skill matches too (JOB-05 AC3): 'kube' finds 'kubernetes'.
+        const bySkillPart = await request(http)
+          .get('/api/v1/search/jobs')
+          .query({ q: 'Kube' })
+          .expect(200);
+        expect(
+          (bySkillPart.body as { data: { id: string }[] }).data.map(
+            (j) => j.id,
+          ),
+        ).toEqual([jobHigh]);
+
         // Filter by location (case-insensitive substring) + workMode + level.
         const byFilters = await request(http)
           .get('/api/v1/search/jobs')
@@ -328,6 +339,24 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           meta: { page: 2, pageSize: 1 },
         });
         expect((paged.body as { data: unknown[] }).data).toHaveLength(1);
+
+        // Empty numeric query params are ignored instead of coercing to 0.
+        const emptyNumeric = await request(http)
+          .get('/api/v1/search/jobs')
+          .query({ salaryMin: '', salaryMax: '', page: '', pageSize: '' })
+          .expect(200);
+        expect(
+          (emptyNumeric.body as { data: { id: string }[] }).data.map(
+            (j) => j.id,
+          ),
+        ).toContain(jobNoSalary);
+
+        // Overflow page returns 400 VALIDATION_ERROR instead of 500.
+        const hugePage = await request(http)
+          .get('/api/v1/search/jobs')
+          .query({ page: '10001' })
+          .expect(400);
+        expect(hugePage.body).toMatchObject({ code: 'VALIDATION_ERROR' });
 
         // Unknown query parameter rejected (api-spec.md section 1.4).
         const badParam = await request(http)

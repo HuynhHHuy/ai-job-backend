@@ -129,32 +129,49 @@ export class JobsRepository {
     return this.prisma.job.create({ data, select: JOB_COLUMNS });
   }
 
-  update(id: string, data: UpdateJobData): Promise<JobRow> {
-    return this.prisma.job.update({
-      where: { id },
+  /** Atomic update guarded by owner company and `deleted_at IS NULL`. */
+  async updateForCompany(
+    id: string,
+    companyId: string,
+    data: UpdateJobData,
+  ): Promise<JobRow | null> {
+    const rows = await this.prisma.job.updateManyAndReturn({
+      where: { id, companyId, deletedAt: null },
       data,
       select: JOB_COLUMNS,
     });
+    return rows[0] ?? null;
   }
 
-  updateStatus(
+  /** Atomic status transition guarded by expected `fromStatus` and `deleted_at IS NULL`. */
+  async updateStatusForCompany(
     id: string,
-    status: JobStatus,
+    companyId: string,
+    fromStatus: JobStatus,
+    toStatus: JobStatus,
     publishedAt?: Date,
-  ): Promise<JobRow> {
-    return this.prisma.job.update({
-      where: { id },
-      data: publishedAt ? { status, publishedAt } : { status },
+  ): Promise<JobRow | null> {
+    const rows = await this.prisma.job.updateManyAndReturn({
+      where: { id, companyId, deletedAt: null, status: fromStatus },
+      data: publishedAt
+        ? { status: toStatus, publishedAt }
+        : { status: toStatus },
       select: JOB_COLUMNS,
     });
+    return rows[0] ?? null;
   }
 
-  async softDelete(id: string, deletedAt: Date): Promise<void> {
-    await this.prisma.job.update({
-      where: { id },
+  /** Atomic soft-delete guarded by owner company and `deleted_at IS NULL`. */
+  async softDeleteForCompany(
+    id: string,
+    companyId: string,
+    deletedAt: Date,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.job.updateMany({
+      where: { id, companyId, deletedAt: null },
       data: { deletedAt },
-      select: { id: true },
     });
+    return count > 0;
   }
 
   /**
