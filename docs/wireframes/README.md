@@ -38,41 +38,55 @@ Màn hình không có wireframe (W08, W09, W14–W17) là form hoặc bảng đ�
 
 ```mermaid
 flowchart LR
-    W01[W01 Tìm việc] --> W02[W02 Chi tiết tin]
-    W02 -- Ứng tuyển, chưa đăng nhập --> W03[W03 Đăng nhập / Đăng ký]
+    W01[W01 Tìm việc]:::pub --> W02[W02 Chi tiết tin]:::pub
+    W02 -- Ứng tuyển, chưa đăng nhập --> W03[W03 Đăng nhập / Đăng ký]:::auth
     W03 -- quay lại tin --> W02
-    W02 -- Ứng tuyển --> W05[W05 Hộp thoại nộp đơn]
-    W05 -- Gợi ý sửa CV --> W06[W06 Gợi ý sửa CV]
+    W02 -- Ứng tuyển --> W05[W05 Hộp thoại nộp đơn]:::core
+    W05 -- Gợi ý sửa CV --> W06[W06 Gợi ý sửa CV]:::ai
     W06 -- Upload bản đã sửa --> W05
-    W05 -- Nộp thành công --> W07[W07 Đơn của tôi]
+    W05 -- Nộp thành công --> W07[W07 Đơn của tôi]:::core
     W07 --> W02
-    MENU{{Menu ứng viên}} --> W01 & W04[W04 CV của tôi] & W07 & W08[W08 Tài khoản]
+    MENU{{Menu ứng viên}}:::nav --> W01 & W04[W04 CV của tôi]:::ai & W07 & W08[W08 Tài khoản]:::core
     W04 -- Việc hợp với CV này --> W01
+
+    classDef pub fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef auth fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef nav fill:#f1f5f9,stroke:#64748b,color:#1e293b
 ```
 
 ### 2.2. Nhà tuyển dụng
 
 ```mermaid
 flowchart LR
-    LOGIN[W03 Đăng nhập] --> CHECK{Đã có công ty?}
-    CHECK -- Chưa --> W09[W09 Hồ sơ công ty]
+    LOGIN[W03 Đăng nhập]:::auth --> CHECK{Đã có công ty?}:::nav
+    CHECK -- Chưa --> W09[W09 Hồ sơ công ty]:::core
     W09 --> W10
-    CHECK -- Rồi --> W10[W10 Tin của tôi]
-    W10 -- Tạo tin --> W11[W11 Tạo / sửa tin]
+    CHECK -- Rồi --> W10[W10 Tin của tôi]:::core
+    W10 -- Tạo tin --> W11[W11 Tạo / sửa tin]:::core
     W11 -- Lưu nháp / Đăng --> W10
-    W10 -- Xem ứng viên --> W12[W12 Danh sách ứng viên]
-    W12 -- Mở đơn --> W13[W13 Chi tiết đơn]
+    W10 -- Xem ứng viên --> W12[W12 Danh sách ứng viên]:::ai
+    W12 -- Mở đơn --> W13[W13 Chi tiết đơn]:::ai
     W13 -- Đơn tiếp theo / Quay lại --> W12
     W10 -- Sửa --> W11
+
+    classDef auth fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef nav fill:#f1f5f9,stroke:#64748b,color:#1e293b
 ```
 
 ### 2.3. Admin
 
 ```mermaid
 flowchart LR
-    LOGIN[W03 Đăng nhập] --> W16[W16 Thống kê]
-    W16 --- W14[W14 Quản lý người dùng]
-    W16 --- W15[W15 Quản lý tin]
+    LOGIN[W03 Đăng nhập]:::auth --> W16[W16 Thống kê]:::admin
+    W16 --- W14[W14 Quản lý người dùng]:::admin
+    W16 --- W15[W15 Quản lý tin]:::admin
+
+    classDef auth fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef admin fill:#fce7f3,stroke:#db2777,color:#831843
 ```
 
 Sau đăng nhập, mỗi vai trò vào trang đầu của mình: ứng viên → W01, nhà tuyển dụng → W10 (hoặc W09 nếu chưa có công ty), admin → W16. Riêng khi đăng nhập để ứng tuyển thì quay lại đúng tin đó (UC-11 A1).
