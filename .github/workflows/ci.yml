@@ -42,10 +42,23 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_VOLUMES: /data
+          RUSTFS_ADDRESS: 0.0.0.0:9000
+          RUSTFS_ACCESS_KEY: rustfsadmin
+          RUSTFS_SECRET_KEY: rustfsadmin
+        ports:
+          - 9000:9000
     env:
-      # Throwaway credentials of the service container above, not a secret.
+      # Throwaway credentials of the service containers above, not secrets.
       TEST_DATABASE_URL: postgresql://aijob:aijob@localhost:5432/aijob_test?schema=public
       TEST_REDIS_URL: redis://localhost:6379/15
+      TEST_S3_ENDPOINT: http://localhost:9000
+      TEST_S3_BUCKET: ai-job-cvs-test
+      TEST_S3_ACCESS_KEY_ID: rustfsadmin
+      TEST_S3_SECRET_ACCESS_KEY: rustfsadmin
     steps:
       - uses: actions/checkout@v7
 
@@ -70,7 +83,15 @@ jobs:
         if: always()
         run: node scripts/coverage-summary.mjs
 
-      # Migrations are applied by test/global-setup.ts before the first file.
+      # Migrations and test bucket are applied by test/global-setup.ts before the first file.
+      - name: Wait for RustFS
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:9000/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
       - name: E2E test
         run: pnpm test:e2e
 
@@ -117,11 +138,24 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_VOLUMES: /data
+          RUSTFS_ADDRESS: 0.0.0.0:9000
+          RUSTFS_ACCESS_KEY: rustfsadmin
+          RUSTFS_SECRET_KEY: rustfsadmin
+        ports:
+          - 9000:9000
     env:
       IMAGE: ai-job-backend:ci
       # Throwaway credentials of the service containers above, not secrets.
       DATABASE_URL: postgresql://aijob:aijob@localhost:5432/aijob?schema=public
       REDIS_URL: redis://localhost:6379/0
+      S3_ENDPOINT: http://localhost:9000
+      S3_BUCKET: ai-job-cvs
+      S3_ACCESS_KEY_ID: rustfsadmin
+      S3_SECRET_ACCESS_KEY: rustfsadmin
     steps:
       - uses: actions/checkout@v7
 
@@ -141,11 +175,24 @@ jobs:
 
       - name: Start the API and wait until it is ready
         run: |
+          rustfs_ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:9000/health; then rustfs_ready=1; break; fi
+            sleep 2
+          done
+          if [ "$rustfs_ready" -ne 1 ]; then
+            echo "RustFS did not become healthy in time"
+            exit 1
+          fi
+          docker run --rm --network host \
+            -e S3_ENDPOINT -e S3_BUCKET -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY "$IMAGE" \
+            node -e "import('@aws-sdk/client-s3').then(async ({S3Client,CreateBucketCommand})=>{const c=new S3Client({endpoint:process.env.S3_ENDPOINT,region:'us-east-1',forcePathStyle:true,credentials:{accessKeyId:process.env.S3_ACCESS_KEY_ID,secretAccessKey:process.env.S3_SECRET_ACCESS_KEY}});try{await c.send(new CreateBucketCommand({Bucket:process.env.S3_BUCKET}));}catch(e){if(e?.name!=='BucketAlreadyOwnedByYou'&&e?.name!=='BucketAlreadyExists')throw e;}finally{c.destroy();}})"
           # A fresh key per run, so no sample secret sits in the repository.
           JWT_SECRET="$(openssl rand -base64 32)"
           export JWT_SECRET
           docker run -d --name api --network host \
-            -e DATABASE_URL -e REDIS_URL -e JWT_SECRET "$IMAGE"
+            -e DATABASE_URL -e REDIS_URL -e JWT_SECRET \
+            -e S3_ENDPOINT -e S3_BUCKET -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY "$IMAGE"
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost:3000/health/ready; then exit 0; fi
             sleep 2

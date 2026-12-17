@@ -18,6 +18,9 @@ process.env.DATABASE_URL ??= 'postgresql://placeholder@localhost:1/none';
 process.env.REDIS_URL ??= 'redis://localhost:1';
 // Not a secret: 32+ bytes only to pass validation; nothing is signed with it.
 process.env.JWT_SECRET ??= 'placeholder-'.repeat(4);
+process.env.S3_ENDPOINT ??= 'http://localhost:1';
+process.env.S3_ACCESS_KEY_ID ??= 'placeholder';
+process.env.S3_SECRET_ACCESS_KEY ??= 'placeholder';
 process.env.LOG_LEVEL = 'silent';
 
 const { NestFactory } = await import('@nestjs/core');
