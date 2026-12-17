@@ -50,7 +50,7 @@ describe.runIf(
 
   async function createPublishedJob(recruiterToken: string) {
     await request(http)
-      .post('/api/v1/companies')
+      .post('/api/v1/me/company')
       .set('Authorization', `Bearer ${recruiterToken}`)
       .send({ name: `Apps Co ${seq}` })
       .expect(201);
