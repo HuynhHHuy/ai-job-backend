@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../common/errors/app-error.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import {
   toCandidateApplicationResponse,
   type CandidateApplicationRow,
@@ -46,25 +47,34 @@ function makeAppRow(
 function makeService() {
   const repo = {
     findJobForApply: vi.fn<ApplicationsRepository['findJobForApply']>(),
-    hasActiveCv: vi.fn<ApplicationsRepository['hasActiveCv']>(),
     createWithHistory: vi.fn<ApplicationsRepository['createWithHistory']>(),
     findByCandidate: vi.fn<ApplicationsRepository['findByCandidate']>(),
     withdrawForCandidate: vi.fn<ApplicationsRepository['withdrawForCandidate']>(),
   };
+  const notifications = {
+    enqueueApplicationSubmitted: vi
+      .fn<NotificationsService['enqueueApplicationSubmitted']>()
+      .mockResolvedValue(undefined),
+  };
   return {
-    service: new ApplicationsService(repo as unknown as ApplicationsRepository),
+    service: new ApplicationsService(
+      repo as unknown as ApplicationsRepository,
+      notifications as unknown as NotificationsService,
+    ),
     repo,
+    notifications,
   };
 }
 
 describe('ApplicationsService', () => {
   it('submits application and normalizes blank coverLetter to null', async () => {
-    const { service, repo } = makeService();
+    const { service, repo, notifications } = makeService();
     repo.findJobForApply.mockResolvedValue(OPEN_JOB);
-    repo.hasActiveCv.mockResolvedValue(true);
     repo.createWithHistory.mockResolvedValue({
       ok: true,
       application: makeAppRow({ coverLetter: null }),
+      candidateEmail: 'candidate@example.com',
+      candidateName: 'Nguyễn Văn A',
     });
 
     const result = await service.submitApplication(CANDIDATE_ID, JOB_ID, {
@@ -77,6 +87,15 @@ describe('ApplicationsService', () => {
       candidateId: CANDIDATE_ID,
       cvId: CV_ID,
       coverLetter: null,
+    });
+    expect(notifications.enqueueApplicationSubmitted).toHaveBeenCalledWith({
+      applicationId: APP_ID,
+      jobTitle: 'Backend Engineer',
+      companyName: 'Acme VN',
+      recruiterEmail: 'hr@acme.vn',
+      recruiterName: 'HR Acme',
+      candidateEmail: 'candidate@example.com',
+      candidateName: 'Nguyễn Văn A',
     });
     expect(result.status).toBe('SUBMITTED');
     expect(result.fit).toBeNull();
@@ -123,7 +142,10 @@ describe('ApplicationsService', () => {
   it('throws 404 CV_NOT_FOUND when CV does not belong to candidate or is hidden', async () => {
     const { service, repo } = makeService();
     repo.findJobForApply.mockResolvedValue(OPEN_JOB);
-    repo.hasActiveCv.mockResolvedValue(false);
+    repo.createWithHistory.mockResolvedValue({
+      ok: false,
+      reason: 'CV_NOT_FOUND',
+    });
 
     await expect(
       service.submitApplication(CANDIDATE_ID, JOB_ID, { cvId: CV_ID }),
@@ -136,7 +158,6 @@ describe('ApplicationsService', () => {
   it('throws 409 ALREADY_APPLIED on duplicate submission', async () => {
     const { service, repo } = makeService();
     repo.findJobForApply.mockResolvedValue(OPEN_JOB);
-    repo.hasActiveCv.mockResolvedValue(true);
     repo.createWithHistory.mockResolvedValue({
       ok: false,
       reason: 'ALREADY_APPLIED',

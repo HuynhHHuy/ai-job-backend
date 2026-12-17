@@ -22,6 +22,9 @@ describe('envSchema', () => {
       S3_BUCKET: 'ai-job-cvs',
       S3_FORCE_PATH_STYLE: true,
       RUN_WORKER_IN_API: false,
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: 1025,
+      MAIL_FROM: 'AI Job Platform <no-reply@aijob.local>',
     });
   });
 
