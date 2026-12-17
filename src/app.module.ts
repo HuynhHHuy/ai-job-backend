@@ -11,13 +11,16 @@ import { AppConfigModule } from './config/config.module.js';
 import { HealthModule } from './health/health.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
+import { QueueModule } from './queue/queue.module.js';
 import { SearchModule } from './search/search.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WorkerProcessorsModule } from './worker.module.js';
 
 @Module({
   imports: [
     AppConfigModule,
     AppLoggerModule,
+    QueueModule,
     HealthModule,
     AuthModule,
     UsersModule,
@@ -26,6 +29,9 @@ import { UsersModule } from './users/users.module.js';
     SearchModule,
     CvsModule,
     ApplicationsModule,
+    ...(process.env.RUN_WORKER_IN_API === 'true'
+      ? [WorkerProcessorsModule]
+      : []),
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },

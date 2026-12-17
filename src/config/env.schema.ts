@@ -55,6 +55,12 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  // Run BullMQ worker processors inside the API process for local dev (ADR-002).
+  // Keep false in production where `dist/worker.js` runs as a separate service.
+  RUN_WORKER_IN_API: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;
