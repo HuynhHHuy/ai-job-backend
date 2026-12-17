@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MAX_ACTIVE_CVS, type CvRow } from './cv.schemas.js';
+import {
+  MAX_ACTIVE_CVS,
+  type CvDetailRow,
+  type CvFileRow,
+  type CvRow,
+} from './cv.schemas.js';
 
 const CV_SUMMARY_COLUMNS = {
   id: true,
@@ -32,6 +37,74 @@ export class CvsRepository {
     return this.prisma.cv.count({
       where: { candidateId, hiddenAt: null },
     });
+  }
+
+  /** Default CV first, then newest (CV-02, W04). */
+  findActiveByCandidate(candidateId: string): Promise<CvRow[]> {
+    return this.prisma.cv.findMany({
+      where: { candidateId, hiddenAt: null },
+      select: CV_SUMMARY_COLUMNS,
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  findDetailForCandidate(
+    id: string,
+    candidateId: string,
+  ): Promise<CvDetailRow | null> {
+    return this.prisma.cv.findFirst({
+      where: { id, candidateId, hiddenAt: null },
+      select: { ...CV_SUMMARY_COLUMNS, parsed: true },
+    });
+  }
+
+  findFileForCandidate(
+    id: string,
+    candidateId: string,
+  ): Promise<CvFileRow | null> {
+    return this.prisma.cv.findFirst({
+      where: { id, candidateId, hiddenAt: null },
+      select: { id: true, fileKey: true, fileName: true },
+    });
+  }
+
+  /**
+   * Deletes an unused CV or hides a CV already referenced by an application
+   * (CV-02 AC1, BR-07, OQ-22). Returns the S3 key to delete when the row was
+   * hard-deleted, `null` when hidden, or `undefined` when not found.
+   */
+  deleteOrHide(
+    id: string,
+    candidateId: string,
+  ): Promise<{ deletedFileKey: string | null } | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${candidateId}, 0))`;
+
+      const cv = await tx.cv.findFirst({
+        where: { id, candidateId, hiddenAt: null },
+        select: { id: true, fileKey: true },
+      });
+      if (!cv) {
+        return null;
+      }
+
+      if (await this.hasApplications(cv.id)) {
+        await tx.cv.update({
+          where: { id: cv.id },
+          data: { hiddenAt: new Date(), isDefault: false },
+          select: { id: true },
+        });
+        return { deletedFileKey: null };
+      }
+
+      await tx.cv.delete({ where: { id: cv.id }, select: { id: true } });
+      return { deletedFileKey: cv.fileKey };
+    });
+  }
+
+  /** Wired to `applications` table in S3-04 (CV-02 AC1). */
+  hasApplications(_cvId: string): Promise<boolean> {
+    return Promise.resolve(false);
   }
 
   /**
