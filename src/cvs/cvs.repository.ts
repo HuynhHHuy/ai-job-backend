@@ -88,7 +88,11 @@ export class CvsRepository {
         return null;
       }
 
-      if (await this.hasApplications(cv.id)) {
+      const used = await tx.application.findFirst({
+        where: { cvId: cv.id },
+        select: { id: true },
+      });
+      if (used) {
         await tx.cv.update({
           where: { id: cv.id },
           data: { hiddenAt: new Date(), isDefault: false },
@@ -100,11 +104,6 @@ export class CvsRepository {
       await tx.cv.delete({ where: { id: cv.id }, select: { id: true } });
       return { deletedFileKey: cv.fileKey };
     });
-  }
-
-  /** Wired to `applications` table in S3-04 (CV-02 AC1). */
-  hasApplications(_cvId: string): Promise<boolean> {
-    return Promise.resolve(false);
   }
 
   /**

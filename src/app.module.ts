@@ -1,6 +1,7 @@
 import './common/validation/zod-locale.js';
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ApplicationsModule } from './applications/applications.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { CvsModule } from './cvs/cvs.module.js';
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module.js';
     JobsModule,
     SearchModule,
     CvsModule,
+    ApplicationsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },

@@ -117,12 +117,16 @@ export class JobsRepository {
     });
   }
 
-  /**
-   * Returns true if the candidate already applied to this job (W02).
-   * The `applications` table is introduced in S3-04.
-   */
-  hasCandidateApplied(_jobId: string, _candidateId: string): Promise<boolean> {
-    return Promise.resolve(false);
+  /** Returns true if the candidate already applied to this job (W02). */
+  async hasCandidateApplied(
+    jobId: string,
+    candidateId: string,
+  ): Promise<boolean> {
+    const row = await this.prisma.application.findUnique({
+      where: { jobId_candidateId: { jobId, candidateId } },
+      select: { id: true },
+    });
+    return row !== null;
   }
 
   create(data: NewJob): Promise<JobRow> {
@@ -178,11 +182,12 @@ export class JobsRepository {
     return count > 0;
   }
 
-  /**
-   * Returns true if the job already has at least one application (JOB-03 AC3).
-   * The `applications` table is introduced in S3-04.
-   */
-  hasApplications(_jobId: string): Promise<boolean> {
-    return Promise.resolve(false);
+  /** Returns true if the job already has at least one application (JOB-03 AC3). */
+  async hasApplications(jobId: string): Promise<boolean> {
+    const row = await this.prisma.application.findFirst({
+      where: { jobId },
+      select: { id: true },
+    });
+    return row !== null;
   }
 }
