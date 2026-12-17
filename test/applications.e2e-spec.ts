@@ -114,7 +114,7 @@ describe.runIf(
       .set('Authorization', `Bearer ${candidateToken}`)
       .send({ cvId })
       .expect(409);
-    expect(dupRes.body.error.code).toBe('ALREADY_APPLIED');
+    expect(dupRes.body.code).toBe('ALREADY_APPLIED');
 
     // 3. Public job detail reflects viewerHasApplied = true for this candidate
     const jobDetail = await request(http)
@@ -136,7 +136,7 @@ describe.runIf(
       .delete(`/api/v1/jobs/${jobId}`)
       .set('Authorization', `Bearer ${recruiterToken}`)
       .expect(422);
-    expect(delJob.body.error.code).toBe('JOB_HAS_APPLICATIONS');
+    expect(delJob.body.code).toBe('JOB_HAS_APPLICATIONS');
 
     // 6. Deleting a CV referenced by an application hides it instead of deleting (BR-07)
     await request(http)
@@ -168,7 +168,7 @@ describe.runIf(
       .post(`/api/v1/applications/${appId}/withdraw`)
       .set('Authorization', `Bearer ${candidateToken}`)
       .expect(422);
-    expect(secondWithdraw.body.error.code).toBe('INVALID_STATUS_TRANSITION');
-    expect(secondWithdraw.body.error.meta.currentStatus).toBe('WITHDRAWN');
+    expect(secondWithdraw.body.code).toBe('INVALID_STATUS_TRANSITION');
+    expect(secondWithdraw.body.meta.currentStatus).toBe('WITHDRAWN');
   });
 });
