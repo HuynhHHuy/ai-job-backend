@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { formatDateOnly, todayVn } from '../common/date-vn.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   toCandidateApplicationResponse,
   type CandidateApplicationListResponse,
@@ -19,7 +20,10 @@ const DEFAULT_PAGE_SIZE = 20;
  */
 @Injectable()
 export class ApplicationsService {
-  constructor(private readonly applications: ApplicationsRepository) {}
+  constructor(
+    private readonly applications: ApplicationsRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** APP-01 / UC-11: submits a candidate application for an open job. */
   async submitApplication(
@@ -53,6 +57,16 @@ export class ApplicationsService {
     if (!result.ok) {
       throw ApplicationsErrors.alreadyApplied();
     }
+
+    await this.notifications.enqueueApplicationSubmitted({
+      applicationId: result.application.id,
+      jobTitle: job.title,
+      companyName: job.companyName,
+      recruiterEmail: job.recruiterEmail,
+      recruiterName: job.recruiterName,
+      candidateEmail: result.candidateEmail,
+      candidateName: result.candidateName,
+    });
 
     return toCandidateApplicationResponse(result.application);
   }

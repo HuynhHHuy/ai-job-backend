@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from './config/config.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
+import { NotificationsWorkerModule } from './notifications/notifications-worker.module.js';
 import { QueueModule } from './queue/queue.module.js';
 
 /**
@@ -9,7 +10,7 @@ import { QueueModule } from './queue/queue.module.js';
  * `RUN_WORKER_IN_API=true` (ADR-002).
  */
 @Module({
-  imports: [],
+  imports: [NotificationsWorkerModule],
 })
 export class WorkerProcessorsModule {}
 

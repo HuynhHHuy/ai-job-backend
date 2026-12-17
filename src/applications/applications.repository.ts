@@ -39,7 +39,12 @@ export interface ApplyJobRow {
 }
 
 export type CreateApplicationResult =
-  | { ok: true; application: CandidateApplicationRow }
+  | {
+      ok: true;
+      application: CandidateApplicationRow;
+      candidateEmail: string;
+      candidateName: string;
+    }
   | { ok: false; reason: 'ALREADY_APPLIED' };
 
 export type WithdrawResult =
@@ -114,8 +119,8 @@ export class ApplicationsRepository {
     coverLetter: string | null;
   }): Promise<CreateApplicationResult> {
     try {
-      const application = await this.prisma.$transaction(async (tx) => {
-        const created = await tx.application.create({
+      const created = await this.prisma.$transaction(async (tx) => {
+        const app = await tx.application.create({
           data: {
             jobId: input.jobId,
             candidateId: input.candidateId,
@@ -124,12 +129,15 @@ export class ApplicationsRepository {
             status: 'SUBMITTED',
             aiStatus: 'PENDING',
           },
-          select: CANDIDATE_APPLICATION_SELECT,
+          select: {
+            ...CANDIDATE_APPLICATION_SELECT,
+            candidate: { select: { email: true, fullName: true } },
+          },
         });
 
         await tx.applicationStatusHistory.create({
           data: {
-            applicationId: created.id,
+            applicationId: app.id,
             fromStatus: null,
             toStatus: 'SUBMITTED',
             changedById: input.candidateId,
@@ -137,9 +145,15 @@ export class ApplicationsRepository {
           select: { id: true },
         });
 
-        return created;
+        return app;
       });
-      return { ok: true, application };
+      const { candidate, ...application } = created;
+      return {
+        ok: true,
+        application,
+        candidateEmail: candidate.email,
+        candidateName: candidate.fullName,
+      };
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
