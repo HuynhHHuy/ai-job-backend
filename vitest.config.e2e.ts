@@ -11,11 +11,14 @@ try {
 }
 const testDatabaseUrl = process.env.TEST_DATABASE_URL || undefined;
 const testRedisUrl = process.env.TEST_REDIS_URL || undefined;
+const testS3Endpoint = process.env.TEST_S3_ENDPOINT || undefined;
 
-// Without a database or Redis, tests that need them are skipped
-// (HAS_DATABASE, HAS_REDIS). CI must never skip them silently.
-if (process.env.CI && !(testDatabaseUrl && testRedisUrl)) {
-  throw new Error('TEST_DATABASE_URL and TEST_REDIS_URL must be set in CI');
+// Without a database, Redis, or storage, tests that need them are skipped
+// (HAS_DATABASE, HAS_REDIS, HAS_STORAGE). CI must never skip them silently.
+if (process.env.CI && !(testDatabaseUrl && testRedisUrl && testS3Endpoint)) {
+  throw new Error(
+    'TEST_DATABASE_URL, TEST_REDIS_URL and TEST_S3_ENDPOINT must be set in CI',
+  );
 }
 
 export default defineConfig({
@@ -44,6 +47,14 @@ export default defineConfig({
       // Not a secret: a visibly fake test key, 32+ bytes like a real one.
       JWT_SECRET: 'change-me-'.repeat(4),
       WEB_ORIGINS: 'http://localhost:3001',
+      S3_ENDPOINT: testS3Endpoint ?? 'http://localhost:1',
+      S3_REGION: 'us-east-1',
+      S3_BUCKET: process.env.TEST_S3_BUCKET ?? 'ai-job-cvs-test',
+      S3_ACCESS_KEY_ID: process.env.TEST_S3_ACCESS_KEY_ID ?? 'test-key',
+      S3_SECRET_ACCESS_KEY:
+        process.env.TEST_S3_SECRET_ACCESS_KEY ?? 'test-secret',
+      S3_FORCE_PATH_STYLE: 'true',
+      HAS_STORAGE: testS3Endpoint ? '1' : '',
     },
   },
 });

@@ -45,6 +45,16 @@ export const envSchema = z.object({
   // limit keys on. Keep 0 when nothing sits in front, or clients could
   // forge their IP.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  // S3-compatible object storage: RustFS locally (ADR-008), Cloudflare R2 in production.
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(1).default('ai-job-cvs'),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -16,6 +16,7 @@ import type { Redis } from 'ioredis';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { REDIS } from '../redis/redis.module.js';
+import { StorageService } from '../storage/storage.service.js';
 
 /**
  * Probes for the platform and uptime checks (api-spec.md section 3.10,
@@ -34,6 +35,7 @@ export class HealthController {
     private readonly indicators: HealthIndicatorService,
     private readonly prisma: PrismaService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly storage: StorageService,
   ) {}
 
   /** Liveness: the process answers. Checks no dependency. */
@@ -42,10 +44,7 @@ export class HealthController {
     return { status: 'ok' };
   }
 
-  /**
-   * Readiness: 200 when every dependency answers, 503 otherwise. Storage
-   * joins in S3-01.
-   */
+  /** Readiness: 200 when database, Redis, and object storage answer, 503 otherwise. */
   @Get('ready')
   async ready(
     @Res({ passthrough: true }) res: Response,
@@ -70,6 +69,14 @@ export class HealthController {
             })
             .withTimeout(1000)
             .withFailureData((error) => this.hideCause('redis', error)),
+        () =>
+          this.indicators
+            .check('storage')
+            .attempt(async () => {
+              await this.storage.ping();
+            })
+            .withTimeout(1000)
+            .withFailureData((error) => this.hideCause('storage', error)),
       ]);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) {

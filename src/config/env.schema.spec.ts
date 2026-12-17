@@ -5,6 +5,9 @@ describe('envSchema', () => {
     DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
     REDIS_URL: 'redis://localhost:6379',
     JWT_SECRET: 'x'.repeat(32),
+    S3_ENDPOINT: 'http://localhost:9000',
+    S3_ACCESS_KEY_ID: 'rustfsadmin',
+    S3_SECRET_ACCESS_KEY: 'rustfsadmin',
   };
 
   it('applies defaults when optional variables are missing', () => {
@@ -15,6 +18,9 @@ describe('envSchema', () => {
       LOG_LEVEL: 'info',
       WEB_ORIGINS: ['http://localhost:3001'],
       TRUST_PROXY_HOPS: 0,
+      S3_REGION: 'us-east-1',
+      S3_BUCKET: 'ai-job-cvs',
+      S3_FORCE_PATH_STYLE: true,
     });
   });
 
@@ -61,6 +67,8 @@ describe('envSchema', () => {
     ['WEB_ORIGINS', 'app.example.com'],
     ['WEB_ORIGINS', ''],
     ['TRUST_PROXY_HOPS', '-1'],
+    ['S3_ENDPOINT', 'not-a-url'],
+    ['S3_FORCE_PATH_STYLE', 'yes'],
   ])('rejects %s=%s', (key, value) => {
     expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(
       false,
