@@ -45,7 +45,7 @@ export type CreateApplicationResult =
       candidateEmail: string;
       candidateName: string;
     }
-  | { ok: false; reason: 'ALREADY_APPLIED' };
+  | { ok: false; reason: 'CV_NOT_FOUND' | 'ALREADY_APPLIED' };
 
 export type WithdrawResult =
   | { ok: true; application: CandidateApplicationRow }
@@ -98,19 +98,11 @@ export class ApplicationsRepository {
     };
   }
 
-  /** Checks that the CV exists, belongs to the candidate, and is not hidden. */
-  async hasActiveCv(cvId: string, candidateId: string): Promise<boolean> {
-    const row = await this.prisma.cv.findFirst({
-      where: { id: cvId, candidateId, hiddenAt: null },
-      select: { id: true },
-    });
-    return row !== null;
-  }
-
   /**
-   * Inserts `applications` (`SUBMITTED`, `aiStatus = PENDING`) and its initial
-   * history row (`null -> SUBMITTED`) in one transaction. Catches unique
-   * `(job_id, candidate_id)` violation (`P2002`) for double-submit safety.
+   * Atomically verifies the CV belongs to the candidate and is not hidden
+   * (under the same per-candidate advisory lock as `CvsRepository.deleteOrHide`),
+   * then inserts `applications` (`SUBMITTED`, `aiStatus = PENDING`) and its
+   * initial history row (`null -> SUBMITTED`). Catches `P2002` for double-submit.
    */
   async createWithHistory(input: {
     jobId: string;
@@ -120,6 +112,20 @@ export class ApplicationsRepository {
   }): Promise<CreateApplicationResult> {
     try {
       const created = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.candidateId}, 0))`;
+
+        const cv = await tx.cv.findFirst({
+          where: {
+            id: input.cvId,
+            candidateId: input.candidateId,
+            hiddenAt: null,
+          },
+          select: { id: true },
+        });
+        if (!cv) {
+          return null;
+        }
+
         const app = await tx.application.create({
           data: {
             jobId: input.jobId,
@@ -147,6 +153,9 @@ export class ApplicationsRepository {
 
         return app;
       });
+      if (!created) {
+        return { ok: false, reason: 'CV_NOT_FOUND' };
+      }
       const { candidate, ...application } = created;
       return {
         ok: true,

@@ -47,7 +47,6 @@ function makeAppRow(
 function makeService() {
   const repo = {
     findJobForApply: vi.fn<ApplicationsRepository['findJobForApply']>(),
-    hasActiveCv: vi.fn<ApplicationsRepository['hasActiveCv']>(),
     createWithHistory: vi.fn<ApplicationsRepository['createWithHistory']>(),
     findByCandidate: vi.fn<ApplicationsRepository['findByCandidate']>(),
     withdrawForCandidate: vi.fn<ApplicationsRepository['withdrawForCandidate']>(),
@@ -71,7 +70,6 @@ describe('ApplicationsService', () => {
   it('submits application and normalizes blank coverLetter to null', async () => {
     const { service, repo, notifications } = makeService();
     repo.findJobForApply.mockResolvedValue(OPEN_JOB);
-    repo.hasActiveCv.mockResolvedValue(true);
     repo.createWithHistory.mockResolvedValue({
       ok: true,
       application: makeAppRow({ coverLetter: null }),
@@ -144,7 +142,10 @@ describe('ApplicationsService', () => {
   it('throws 404 CV_NOT_FOUND when CV does not belong to candidate or is hidden', async () => {
     const { service, repo } = makeService();
     repo.findJobForApply.mockResolvedValue(OPEN_JOB);
-    repo.hasActiveCv.mockResolvedValue(false);
+    repo.createWithHistory.mockResolvedValue({
+      ok: false,
+      reason: 'CV_NOT_FOUND',
+    });
 
     await expect(
       service.submitApplication(CANDIDATE_ID, JOB_ID, { cvId: CV_ID }),
@@ -157,7 +158,6 @@ describe('ApplicationsService', () => {
   it('throws 409 ALREADY_APPLIED on duplicate submission', async () => {
     const { service, repo } = makeService();
     repo.findJobForApply.mockResolvedValue(OPEN_JOB);
-    repo.hasActiveCv.mockResolvedValue(true);
     repo.createWithHistory.mockResolvedValue({
       ok: false,
       reason: 'ALREADY_APPLIED',

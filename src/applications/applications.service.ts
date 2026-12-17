@@ -40,11 +40,6 @@ export class ApplicationsService {
       throw ApplicationsErrors.jobNotOpen();
     }
 
-    const cvExists = await this.applications.hasActiveCv(body.cvId, candidateId);
-    if (!cvExists) {
-      throw ApplicationsErrors.cvNotFound();
-    }
-
     const coverLetter =
       body.coverLetter && body.coverLetter.length > 0 ? body.coverLetter : null;
 
@@ -55,6 +50,9 @@ export class ApplicationsService {
       coverLetter,
     });
     if (!result.ok) {
+      if (result.reason === 'CV_NOT_FOUND') {
+        throw ApplicationsErrors.cvNotFound();
+      }
       throw ApplicationsErrors.alreadyApplied();
     }
 

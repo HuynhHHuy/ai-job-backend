@@ -29,9 +29,7 @@ import { WorkerProcessorsModule } from './worker.module.js';
     SearchModule,
     CvsModule,
     ApplicationsModule,
-    ...(process.env.RUN_WORKER_IN_API === 'true'
-      ? [WorkerProcessorsModule]
-      : []),
+    WorkerProcessorsModule.forRootIfEnabled(),
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },
