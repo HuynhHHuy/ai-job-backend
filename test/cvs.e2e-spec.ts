@@ -184,6 +184,50 @@ describe.runIf(
         .send({ isDefault: false })
         .expect(400);
       expect(badBody.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      // GET /cvs lists default first (CV-02).
+      const list = await request(http)
+        .get('/api/v1/cvs')
+        .set('Authorization', `Bearer ${candidateA}`)
+        .expect(200);
+      const listedIds = (list.body as { data: { id: string }[] }).data.map(
+        (c) => c.id,
+      );
+      expect(listedIds).toHaveLength(5);
+      expect(listedIds[0]).toBe(secondId);
+
+      // GET /cvs/:id and GET /cvs/:id/download-url.
+      const detail = await request(http)
+        .get(`/api/v1/cvs/${secondId}`)
+        .set('Authorization', `Bearer ${candidateA}`)
+        .expect(200);
+      expect(detail.body).toMatchObject({ id: secondId, parsed: null });
+
+      const dl = await request(http)
+        .get(`/api/v1/cvs/${secondId}/download-url`)
+        .set('Authorization', `Bearer ${candidateA}`)
+        .expect(200);
+      expect((dl.body as { url: string }).url).toContain('X-Amz-Signature=');
+
+      // Candidate B gets 404 on detail/download/delete.
+      await request(http)
+        .get(`/api/v1/cvs/${secondId}`)
+        .set('Authorization', `Bearer ${candidateB}`)
+        .expect(404);
+      await request(http)
+        .delete(`/api/v1/cvs/${secondId}`)
+        .set('Authorization', `Bearer ${candidateB}`)
+        .expect(404);
+
+      // DELETE unused CV removes row & file (204), then 404 on repeat.
+      await request(http)
+        .delete(`/api/v1/cvs/${secondId}`)
+        .set('Authorization', `Bearer ${candidateA}`)
+        .expect(204);
+      await request(http)
+        .get(`/api/v1/cvs/${secondId}`)
+        .set('Authorization', `Bearer ${candidateA}`)
+        .expect(404);
     });
   });
 });

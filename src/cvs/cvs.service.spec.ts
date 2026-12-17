@@ -48,24 +48,42 @@ describe('CV helpers', () => {
 describe('CvsService', () => {
   let repo: {
     countActive: ReturnType<typeof vi.fn>;
+    findActiveByCandidate: ReturnType<typeof vi.fn>;
+    findDetailForCandidate: ReturnType<typeof vi.fn>;
+    findFileForCandidate: ReturnType<typeof vi.fn>;
     createWithinLimit: ReturnType<typeof vi.fn>;
     setDefault: ReturnType<typeof vi.fn>;
+    deleteOrHide: ReturnType<typeof vi.fn>;
   };
   let storage: {
     putObject: ReturnType<typeof vi.fn>;
     deleteObject: ReturnType<typeof vi.fn>;
+    getDownloadUrl: ReturnType<typeof vi.fn>;
   };
   let service: CvsService;
 
   beforeEach(() => {
     repo = {
       countActive: vi.fn().mockResolvedValue(0),
+      findActiveByCandidate: vi.fn().mockResolvedValue([ROW]),
+      findDetailForCandidate: vi
+        .fn()
+        .mockResolvedValue({ ...ROW, parsed: null }),
+      findFileForCandidate: vi.fn().mockResolvedValue({
+        id: CV_ID,
+        fileKey: `cvs/${CANDIDATE_ID}/${CV_ID}.pdf`,
+        fileName: 'CV_Minh.pdf',
+      }),
       createWithinLimit: vi.fn().mockResolvedValue(ROW),
       setDefault: vi.fn().mockResolvedValue(ROW),
+      deleteOrHide: vi.fn().mockResolvedValue({
+        deletedFileKey: `cvs/${CANDIDATE_ID}/${CV_ID}.pdf`,
+      }),
     };
     storage = {
       putObject: vi.fn().mockResolvedValue(undefined),
       deleteObject: vi.fn().mockResolvedValue(undefined),
+      getDownloadUrl: vi.fn().mockResolvedValue('http://localhost:9000/signed'),
     };
     service = new CvsService(
       repo as unknown as CvsRepository,
@@ -168,6 +186,49 @@ describe('CvsService', () => {
       repo.setDefault.mockResolvedValue(null);
       await expect(
         service.setDefaultCv(CANDIDATE_ID, CV_ID),
+      ).rejects.toMatchObject({ status: 404, code: 'CV_NOT_FOUND' });
+    });
+  });
+
+  describe('list, detail, download-url, delete (CV-02)', () => {
+    it('lists active CVs and returns CV detail (parsed null before DONE)', async () => {
+      const list = await service.listMyCvs(CANDIDATE_ID);
+      expect(list.data).toHaveLength(1);
+      expect(list.data[0].id).toBe(CV_ID);
+
+      const detail = await service.getMyCv(CANDIDATE_ID, CV_ID);
+      expect(detail.parsed).toBeNull();
+
+      repo.findDetailForCandidate.mockResolvedValue(null);
+      await expect(service.getMyCv(CANDIDATE_ID, CV_ID)).rejects.toMatchObject({
+        status: 404,
+        code: 'CV_NOT_FOUND',
+      });
+    });
+
+    it('returns presigned download URL or 404 CV_NOT_FOUND', async () => {
+      const res = await service.getDownloadUrl(CANDIDATE_ID, CV_ID);
+      expect(res.url).toBe('http://localhost:9000/signed');
+      expect(res.expiresAt).toBeTruthy();
+
+      repo.findFileForCandidate.mockResolvedValue(null);
+      await expect(
+        service.getDownloadUrl(CANDIDATE_ID, CV_ID),
+      ).rejects.toMatchObject({ status: 404, code: 'CV_NOT_FOUND' });
+    });
+
+    it('deletes S3 object only when CV is hard-deleted, keeps it when hidden', async () => {
+      await service.deleteMyCv(CANDIDATE_ID, CV_ID);
+      expect(storage.deleteObject).toHaveBeenCalledOnce();
+
+      storage.deleteObject.mockClear();
+      repo.deleteOrHide.mockResolvedValue({ deletedFileKey: null });
+      await service.deleteMyCv(CANDIDATE_ID, CV_ID);
+      expect(storage.deleteObject).not.toHaveBeenCalled();
+
+      repo.deleteOrHide.mockResolvedValue(null);
+      await expect(
+        service.deleteMyCv(CANDIDATE_ID, CV_ID),
       ).rejects.toMatchObject({ status: 404, code: 'CV_NOT_FOUND' });
     });
   });

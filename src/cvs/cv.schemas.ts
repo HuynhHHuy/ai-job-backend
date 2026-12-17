@@ -46,6 +46,65 @@ export const cvSummarySchema = z
 
 export type CvSummaryResponse = z.infer<typeof cvSummarySchema>;
 
+export const cvListResponseSchema = z
+  .object({
+    data: z.array(cvSummarySchema),
+  })
+  .meta({ id: 'CvListResponse' });
+
+export type CvListResponse = z.infer<typeof cvListResponseSchema>;
+
+/** Temporary structure of `cvs.parsed` (AI-01 AC1, OQ-17; finalized in S4-05). */
+export const parsedCvSchema = z
+  .object({
+    fullName: z.string().nullable(),
+    email: z.string().nullable(),
+    phone: z.string().nullable(),
+    summary: z.string().nullable(),
+    skills: z.array(z.string()),
+    experiences: z.array(
+      z.object({
+        company: z.string(),
+        title: z.string(),
+        startDate: z.string().nullable(),
+        endDate: z.string().nullable(),
+        description: z.string().nullable(),
+      }),
+    ),
+    education: z.array(
+      z.object({
+        school: z.string(),
+        degree: z.string().nullable(),
+        major: z.string().nullable(),
+        startDate: z.string().nullable(),
+        endDate: z.string().nullable(),
+      }),
+    ),
+    certifications: z.array(z.string()),
+    languages: z.array(z.string()),
+    totalYearsExperience: z.number().nullable(),
+  })
+  .meta({ id: 'ParsedCv' });
+
+export type ParsedCv = z.infer<typeof parsedCvSchema>;
+
+export const cvDetailSchema = cvSummarySchema
+  .extend({
+    parsed: parsedCvSchema.nullable(),
+  })
+  .meta({ id: 'CvDetail' });
+
+export type CvDetailResponse = z.infer<typeof cvDetailSchema>;
+
+export const cvDownloadUrlResponseSchema = z
+  .object({
+    url: z.url(),
+    expiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'CvDownloadUrlResponse' });
+
+export type CvDownloadUrlResponse = z.infer<typeof cvDownloadUrlResponseSchema>;
+
 /** Request body of `PATCH /cvs/:id` (CV-01 AC2, api-spec.md section 3.6). */
 export const setDefaultCvSchema = z
   .strictObject({
@@ -67,6 +126,16 @@ export interface CvRow {
   aiUpdatedAt: Date | null;
 }
 
+export interface CvDetailRow extends CvRow {
+  parsed: unknown;
+}
+
+export interface CvFileRow {
+  id: string;
+  fileKey: string;
+  fileName: string;
+}
+
 export function toCvSummary(row: CvRow): CvSummaryResponse {
   const isFailed = row.aiStatus === 'FAILED';
   const parsedCode = aiErrorCodeSchema.safeParse(row.aiErrorCode);
@@ -84,5 +153,16 @@ export function toCvSummary(row: CvRow): CvSummaryResponse {
     canReparse: isFailed && row.aiErrorCode !== 'AI_CV_NO_TEXT',
     createdAt: row.createdAt.toISOString(),
     aiUpdatedAt: row.aiUpdatedAt ? row.aiUpdatedAt.toISOString() : null,
+  };
+}
+
+export function toCvDetail(row: CvDetailRow): CvDetailResponse {
+  const parsed =
+    row.aiStatus === 'DONE' && row.parsed !== null
+      ? parsedCvSchema.safeParse(row.parsed)
+      : null;
+  return {
+    ...toCvSummary(row),
+    parsed: parsed?.success ? parsed.data : null,
   };
 }

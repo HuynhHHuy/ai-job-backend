@@ -1,10 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { StorageService } from '../storage/storage.service.js';
+import {
+  DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
+  StorageService,
+} from '../storage/storage.service.js';
 import {
   MAX_ACTIVE_CVS,
   MAX_CV_BYTES,
+  toCvDetail,
   toCvSummary,
+  type CvDetailResponse,
+  type CvDownloadUrlResponse,
+  type CvListResponse,
   type CvSummaryResponse,
 } from './cv.schemas.js';
 import { CvsErrors } from './cvs.errors.js';
@@ -110,6 +117,48 @@ export class CvsService {
     } catch (error) {
       await this.cleanupObject(fileKey);
       throw error;
+    }
+  }
+
+  async listMyCvs(candidateId: string): Promise<CvListResponse> {
+    const rows = await this.cvs.findActiveByCandidate(candidateId);
+    return { data: rows.map(toCvSummary) };
+  }
+
+  async getMyCv(candidateId: string, cvId: string): Promise<CvDetailResponse> {
+    const row = await this.cvs.findDetailForCandidate(cvId, candidateId);
+    if (!row) {
+      throw CvsErrors.cvNotFound();
+    }
+    return toCvDetail(row);
+  }
+
+  async getDownloadUrl(
+    candidateId: string,
+    cvId: string,
+  ): Promise<CvDownloadUrlResponse> {
+    const file = await this.cvs.findFileForCandidate(cvId, candidateId);
+    if (!file) {
+      throw CvsErrors.cvNotFound();
+    }
+    const expiresAt = new Date(
+      Date.now() + DEFAULT_DOWNLOAD_URL_TTL_SECONDS * 1000,
+    ).toISOString();
+    const url = await this.storage.getDownloadUrl({
+      key: file.fileKey,
+      fileName: file.fileName,
+      expiresInSeconds: DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
+    });
+    return { url, expiresAt };
+  }
+
+  async deleteMyCv(candidateId: string, cvId: string): Promise<void> {
+    const result = await this.cvs.deleteOrHide(cvId, candidateId);
+    if (!result) {
+      throw CvsErrors.cvNotFound();
+    }
+    if (result.deletedFileKey) {
+      await this.cleanupObject(result.deletedFileKey);
     }
   }
 
