@@ -1,0 +1,242 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
+import type { ApplicationStatus, JobStatus } from '../generated/prisma/enums.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CandidateApplicationRow } from './application.schemas.js';
+
+const CANDIDATE_APPLICATION_SELECT = {
+  id: true,
+  coverLetter: true,
+  status: true,
+  matchScore: true,
+  matchResult: true,
+  aiStatus: true,
+  createdAt: true,
+  updatedAt: true,
+  job: {
+    select: {
+      id: true,
+      title: true,
+      company: { select: { name: true } },
+    },
+  },
+  cv: {
+    select: {
+      id: true,
+      fileName: true,
+    },
+  },
+} as const;
+
+export interface ApplyJobRow {
+  id: string;
+  status: JobStatus;
+  deadline: Date;
+  title: string;
+  companyName: string;
+  recruiterEmail: string;
+  recruiterName: string;
+}
+
+export type CreateApplicationResult =
+  | { ok: true; application: CandidateApplicationRow }
+  | { ok: false; reason: 'ALREADY_APPLIED' };
+
+export type WithdrawResult =
+  | { ok: true; application: CandidateApplicationRow }
+  | { ok: false; reason: 'NOT_FOUND' }
+  | { ok: false; reason: 'INVALID_STATUS'; currentStatus: ApplicationStatus };
+
+const WITHDRAWABLE_STATUSES: ApplicationStatus[] = ['SUBMITTED', 'REVIEWING'];
+
+/** Data access for `applications` and `application_status_history` (erd.md). */
+@Injectable()
+export class ApplicationsRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Loads a visible (non-DRAFT, non-hidden, non-deleted) job for apply checks
+   * (UC-11 step 4). Returns `null` when the job should appear as 404.
+   */
+  async findJobForApply(jobId: string): Promise<ApplyJobRow | null> {
+    const row = await this.prisma.job.findFirst({
+      where: {
+        id: jobId,
+        status: { not: 'DRAFT' },
+        hiddenAt: null,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        status: true,
+        deadline: true,
+        title: true,
+        company: {
+          select: {
+            name: true,
+            owner: { select: { email: true, fullName: true } },
+          },
+        },
+      },
+    });
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      status: row.status,
+      deadline: row.deadline,
+      title: row.title,
+      companyName: row.company.name,
+      recruiterEmail: row.company.owner.email,
+      recruiterName: row.company.owner.fullName,
+    };
+  }
+
+  /** Checks that the CV exists, belongs to the candidate, and is not hidden. */
+  async hasActiveCv(cvId: string, candidateId: string): Promise<boolean> {
+    const row = await this.prisma.cv.findFirst({
+      where: { id: cvId, candidateId, hiddenAt: null },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
+  /**
+   * Inserts `applications` (`SUBMITTED`, `aiStatus = PENDING`) and its initial
+   * history row (`null -> SUBMITTED`) in one transaction. Catches unique
+   * `(job_id, candidate_id)` violation (`P2002`) for double-submit safety.
+   */
+  async createWithHistory(input: {
+    jobId: string;
+    candidateId: string;
+    cvId: string;
+    coverLetter: string | null;
+  }): Promise<CreateApplicationResult> {
+    try {
+      const application = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.application.create({
+          data: {
+            jobId: input.jobId,
+            candidateId: input.candidateId,
+            cvId: input.cvId,
+            coverLetter: input.coverLetter,
+            status: 'SUBMITTED',
+            aiStatus: 'PENDING',
+          },
+          select: CANDIDATE_APPLICATION_SELECT,
+        });
+
+        await tx.applicationStatusHistory.create({
+          data: {
+            applicationId: created.id,
+            fromStatus: null,
+            toStatus: 'SUBMITTED',
+            changedById: input.candidateId,
+          },
+          select: { id: true },
+        });
+
+        return created;
+      });
+      return { ok: true, application };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return { ok: false, reason: 'ALREADY_APPLIED' };
+      }
+      throw error;
+    }
+  }
+
+  /** Lists a candidate's own applications ordered newest first (APP-02). */
+  async findByCandidate(input: {
+    candidateId: string;
+    status?: ApplicationStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<{ rows: CandidateApplicationRow[]; total: number }> {
+    const where: Prisma.ApplicationWhereInput = {
+      candidateId: input.candidateId,
+      ...(input.status ? { status: input.status } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.application.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (input.page - 1) * input.pageSize,
+        take: input.pageSize,
+        select: CANDIDATE_APPLICATION_SELECT,
+      }),
+      this.prisma.application.count({ where }),
+    ]);
+    return { rows, total };
+  }
+
+  /**
+   * Atomically withdraws an application if owned by `candidateId` and still in
+   * `SUBMITTED` or `REVIEWING`, recording a status history row in the same
+   * transaction (APP-03, UC-13).
+   */
+  withdrawForCandidate(
+    id: string,
+    candidateId: string,
+  ): Promise<WithdrawResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.application.findFirst({
+        where: { id, candidateId },
+        select: { id: true, status: true },
+      });
+      if (!existing) {
+        return { ok: false, reason: 'NOT_FOUND' };
+      }
+      if (!WITHDRAWABLE_STATUSES.includes(existing.status)) {
+        return {
+          ok: false,
+          reason: 'INVALID_STATUS',
+          currentStatus: existing.status,
+        };
+      }
+
+      const updatedRows = await tx.application.updateManyAndReturn({
+        where: {
+          id,
+          candidateId,
+          status: existing.status,
+        },
+        data: { status: 'WITHDRAWN' },
+        select: CANDIDATE_APPLICATION_SELECT,
+      });
+
+      const updated = updatedRows[0];
+      if (!updated) {
+        const latest = await tx.application.findFirst({
+          where: { id, candidateId },
+          select: { status: true },
+        });
+        if (!latest) {
+          return { ok: false, reason: 'NOT_FOUND' };
+        }
+        return {
+          ok: false,
+          reason: 'INVALID_STATUS',
+          currentStatus: latest.status,
+        };
+      }
+
+      await tx.applicationStatusHistory.create({
+        data: {
+          applicationId: updated.id,
+          fromStatus: existing.status,
+          toStatus: 'WITHDRAWN',
+          changedById: candidateId,
+        },
+        select: { id: true },
+      });
+
+      return { ok: true, application: updated };
+    });
+  }
+}
