@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
+import { CvsModule } from './cvs/cvs.module.js';
 import { HttpErrorFilter } from './common/errors/http-error.filter.js';
 import { SchemaValidationPipe } from './common/validation/schema-validation.pipe.js';
 import { AppConfigModule } from './config/config.module.js';
@@ -22,6 +23,7 @@ import { UsersModule } from './users/users.module.js';
     CompaniesModule,
     JobsModule,
     SearchModule,
+    CvsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpErrorFilter },

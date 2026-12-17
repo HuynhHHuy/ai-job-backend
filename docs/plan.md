@@ -132,7 +132,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
 | S3-01 | ~~Module `storage` (S3 API cho RustFS/R2), presigned URL tải file; thêm storage vào `/health/ready`~~ **Xong 16/12** | BE | NFR-12 | 2 | |
-| S3-02 | Upload CV: kiểm tra magic bytes, ≤ 5 MB, ≤ 5 CV, CV mặc định | BE | CV-01 | 3 | S3-01 |
+| S3-02 | ~~Upload CV: kiểm tra magic bytes, ≤ 5 MB, ≤ 5 CV, CV mặc định~~ **Xong 18/12** | BE | CV-01 | 3 | S3-01 |
 | S3-03 | Danh sách, tải, xoá/ẩn CV | BE | CV-02 | 1.5 | S3-02 |
 | S3-04 | Nộp đơn (unique, kiểm tra tin còn mở), lịch sử trạng thái; đơn của tôi; rút đơn | BE | APP-01, APP-02, APP-03 | 3.5 | S3-02 |
 | S3-05 | Hạ tầng hàng đợi: module `queue` (job id không chứa `:`, `removeOnComplete/Fail`), entrypoint `worker.ts`, chế độ `RUN_WORKER_IN_API`, Redis vào `/health/ready`, deploy worker | BE | ADR-002 | 3 | |
