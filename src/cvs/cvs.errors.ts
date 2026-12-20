@@ -23,6 +23,18 @@ export const CvsErrors = {
     ),
   cvNotFound: () =>
     new AppError(HttpStatus.NOT_FOUND, 'CV_NOT_FOUND', 'Không tìm thấy CV'),
+  cvNotReparsable: () =>
+    new AppError(
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      'CV_NOT_REPARSABLE',
+      'CV này không ở trạng thái có thể phân tích lại',
+    ),
+  reparseLimitReached: () =>
+    new AppError(
+      HttpStatus.TOO_MANY_REQUESTS,
+      'REPARSE_LIMIT_REACHED',
+      'Bạn đã vượt quá giới hạn 3 lần phân tích lại mỗi ngày cho CV này',
+    ),
   invalidUpload: (message: string) =>
     new AppError(
       HttpStatus.BAD_REQUEST,

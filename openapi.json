@@ -1076,6 +1076,58 @@
         ]
       }
     },
+    "/api/v1/cvs/{id}/reparse": {
+      "post": {
+        "operationId": "CvsController_reparseCv",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReparseCvResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "CV_NOT_FOUND"
+          },
+          "422": {
+            "description": "CV_NOT_REPARSABLE"
+          },
+          "429": {
+            "description": "REPARSE_LIMIT_REACHED"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cvs"
+        ]
+      }
+    },
     "/api/v1/jobs/{jobId}/applications": {
       "post": {
         "operationId": "ApplicationsController_submitApplication",
@@ -2753,6 +2805,27 @@
         },
         "required": [
           "isDefault"
+        ],
+        "additionalProperties": false
+      },
+      "ReparseCvResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "aiStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "aiStatus"
         ],
         "additionalProperties": false
       },

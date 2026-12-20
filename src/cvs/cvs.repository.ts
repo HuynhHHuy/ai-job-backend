@@ -169,4 +169,106 @@ export class CvsRepository {
       });
     });
   }
+
+  /**
+   * Atomically transitions a FAILED (non-`AI_CV_NO_TEXT`) CV back to PENDING
+   * for manual reparse (AI-01 AC4). Returns `true` when updated.
+   */
+  async resetForReparse(id: string, candidateId: string): Promise<boolean> {
+    const { count } = await this.prisma.cv.updateMany({
+      where: {
+        id,
+        candidateId,
+        hiddenAt: null,
+        aiStatus: 'FAILED',
+        OR: [{ aiErrorCode: null }, { aiErrorCode: { not: 'AI_CV_NO_TEXT' } }],
+      },
+      data: {
+        aiStatus: 'PENDING',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+    });
+    return count > 0;
+  }
+
+  /**
+   * Atomically claims a PENDING CV for worker processing (ADR-013 idempotency).
+   * Returns `null` if deleted, hidden, already processing, or done.
+   */
+  async claimForParsing(id: string): Promise<{
+    id: string;
+    candidateId: string;
+    fileKey: string;
+    fileSha256: string;
+  } | null> {
+    const rows = await this.prisma.cv.updateManyAndReturn({
+      where: { id, hiddenAt: null, aiStatus: 'PENDING' },
+      data: {
+        aiStatus: 'PROCESSING',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+      select: {
+        id: true,
+        candidateId: true,
+        fileKey: true,
+        fileSha256: true,
+      },
+    });
+    return rows[0] ?? null;
+  }
+
+  /** Persists parsed CV JSON, raw text, and 768-dim pgvector embedding. */
+  async markParseDone(input: {
+    id: string;
+    rawText: string;
+    parsed: Record<string, unknown>;
+    embedding: number[];
+    embeddingModel: string;
+  }): Promise<void> {
+    const vectorLiteral = `[${input.embedding.join(',')}]`;
+    await this.prisma.$executeRaw`
+      UPDATE "cvs"
+      SET "raw_text" = ${input.rawText},
+          "parsed" = ${JSON.stringify(input.parsed)}::jsonb,
+          "embedding" = ${vectorLiteral}::vector,
+          "embedding_model" = ${input.embeddingModel},
+          "ai_status" = 'DONE'::"ai_status",
+          "ai_error" = NULL,
+          "ai_error_code" = NULL,
+          "ai_updated_at" = NOW(),
+          "updated_at" = NOW()
+      WHERE "id" = ${input.id}::uuid
+        AND "ai_status" = 'PROCESSING'::"ai_status"
+        AND "hidden_at" IS NULL
+    `;
+  }
+
+  /** Resets a PROCESSING CV back to PENDING so BullMQ retry can claim it. */
+  async resetToPendingForRetry(id: string): Promise<void> {
+    await this.prisma.cv.updateMany({
+      where: { id, aiStatus: 'PROCESSING' },
+      data: { aiStatus: 'PENDING', aiUpdatedAt: new Date() },
+    });
+  }
+
+  /** Marks a PROCESSING CV as permanently FAILED with code + Vietnamese message. */
+  async markParseFailed(
+    id: string,
+    code: 'AI_CV_NO_TEXT' | 'AI_FAILED',
+    message: string,
+  ): Promise<void> {
+    await this.prisma.cv.updateMany({
+      where: { id, aiStatus: 'PROCESSING', hiddenAt: null },
+      data: {
+        aiStatus: 'FAILED',
+        aiErrorCode: code,
+        aiError: message,
+        aiUpdatedAt: new Date(),
+      },
+    });
+  }
 }

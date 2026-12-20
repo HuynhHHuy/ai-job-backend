@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
@@ -22,6 +23,7 @@ import {
   ApiOkResponse,
   ApiPayloadTooLargeResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -36,11 +38,13 @@ import {
   cvIdParamSchema,
   cvListResponseSchema,
   cvSummarySchema,
+  reparseCvResponseSchema,
   setDefaultCvSchema,
   type CvDetailResponse,
   type CvDownloadUrlResponse,
   type CvListResponse,
   type CvSummaryResponse,
+  type ReparseCvResponse,
   type SetDefaultCvBody,
 } from './cv.schemas.js';
 import { CvsService, type UploadedFile } from './cvs.service.js';
@@ -134,5 +138,20 @@ export class CvsController {
     @Param('id', { schema: cvIdParamSchema }) id: string,
   ): Promise<void> {
     return this.cvs.deleteMyCv(user.id, id);
+  }
+
+  @Post(':id/reparse')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiAcceptedResponse({ standardSchema: reparseCvResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'CV_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({ description: 'CV_NOT_REPARSABLE' })
+  @ApiTooManyRequestsResponse({ description: 'REPARSE_LIMIT_REACHED' })
+  reparseCv(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: cvIdParamSchema }) id: string,
+  ): Promise<ReparseCvResponse> {
+    return this.cvs.reparseCv(user.id, id);
   }
 }

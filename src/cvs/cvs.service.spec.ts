@@ -1,4 +1,7 @@
+import type { Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
 import type { StorageService } from '../storage/storage.service.js';
+import type { CvParseJobData } from './cv-parse.processor.js';
 import { MAX_CV_BYTES, type CvRow } from './cv.schemas.js';
 import type { CvsRepository } from './cvs.repository.js';
 import {
@@ -54,11 +57,18 @@ describe('CvsService', () => {
     createWithinLimit: ReturnType<typeof vi.fn>;
     setDefault: ReturnType<typeof vi.fn>;
     deleteOrHide: ReturnType<typeof vi.fn>;
+    resetForReparse: ReturnType<typeof vi.fn>;
   };
   let storage: {
     putObject: ReturnType<typeof vi.fn>;
     deleteObject: ReturnType<typeof vi.fn>;
     getDownloadUrl: ReturnType<typeof vi.fn>;
+  };
+  let queue: { add: ReturnType<typeof vi.fn> };
+  let redis: {
+    incr: ReturnType<typeof vi.fn>;
+    decr: ReturnType<typeof vi.fn>;
+    expire: ReturnType<typeof vi.fn>;
   };
   let service: CvsService;
 
@@ -79,15 +89,24 @@ describe('CvsService', () => {
       deleteOrHide: vi.fn().mockResolvedValue({
         deletedFileKey: `cvs/${CANDIDATE_ID}/${CV_ID}.pdf`,
       }),
+      resetForReparse: vi.fn().mockResolvedValue(true),
     };
     storage = {
       putObject: vi.fn().mockResolvedValue(undefined),
       deleteObject: vi.fn().mockResolvedValue(undefined),
       getDownloadUrl: vi.fn().mockResolvedValue('http://localhost:9000/signed'),
     };
+    queue = { add: vi.fn().mockResolvedValue(undefined) };
+    redis = {
+      incr: vi.fn().mockResolvedValue(1),
+      decr: vi.fn().mockResolvedValue(0),
+      expire: vi.fn().mockResolvedValue(1),
+    };
     service = new CvsService(
       repo as unknown as CvsRepository,
       storage as unknown as StorageService,
+      queue as unknown as Queue<CvParseJobData>,
+      redis as unknown as Redis,
     );
   });
 
@@ -230,6 +249,57 @@ describe('CvsService', () => {
       await expect(
         service.deleteMyCv(CANDIDATE_ID, CV_ID),
       ).rejects.toMatchObject({ status: 404, code: 'CV_NOT_FOUND' });
+    });
+
+    it('enforces reparse rules (FAILED & not AI_CV_NO_TEXT, 3/day cap) and enqueues force job', async () => {
+      // Not FAILED -> 422
+      repo.findDetailForCandidate.mockResolvedValueOnce({
+        ...ROW,
+        aiStatus: 'DONE',
+        parsed: null,
+      });
+      await expect(
+        service.reparseCv(CANDIDATE_ID, CV_ID),
+      ).rejects.toMatchObject({ status: 422, code: 'CV_NOT_REPARSABLE' });
+
+      // FAILED with AI_CV_NO_TEXT -> 422 (does not increment counter)
+      repo.findDetailForCandidate.mockResolvedValueOnce({
+        ...ROW,
+        aiStatus: 'FAILED',
+        aiErrorCode: 'AI_CV_NO_TEXT',
+        parsed: null,
+      });
+      await expect(
+        service.reparseCv(CANDIDATE_ID, CV_ID),
+      ).rejects.toMatchObject({ status: 422, code: 'CV_NOT_REPARSABLE' });
+      expect(redis.incr).not.toHaveBeenCalled();
+
+      // Happy path -> 202 PENDING + enqueues force=true
+      repo.findDetailForCandidate.mockResolvedValueOnce({
+        ...ROW,
+        aiStatus: 'FAILED',
+        aiErrorCode: 'AI_FAILED',
+        parsed: null,
+      });
+      const res = await service.reparseCv(CANDIDATE_ID, CV_ID);
+      expect(res).toEqual({ id: CV_ID, aiStatus: 'PENDING' });
+      expect(queue.add).toHaveBeenCalledWith(
+        'parse-cv',
+        { cvId: CV_ID, force: true },
+        expect.objectContaining({ jobId: expect.stringContaining(CV_ID) }),
+      );
+
+      // 4th attempt today -> 429 REPARSE_LIMIT_REACHED
+      repo.findDetailForCandidate.mockResolvedValueOnce({
+        ...ROW,
+        aiStatus: 'FAILED',
+        aiErrorCode: 'AI_FAILED',
+        parsed: null,
+      });
+      redis.incr.mockResolvedValueOnce(4);
+      await expect(
+        service.reparseCv(CANDIDATE_ID, CV_ID),
+      ).rejects.toMatchObject({ status: 429, code: 'REPARSE_LIMIT_REACHED' });
     });
   });
 });

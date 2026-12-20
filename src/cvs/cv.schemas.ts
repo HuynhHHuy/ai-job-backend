@@ -4,6 +4,17 @@ import { z } from 'zod';
 export const MAX_CV_BYTES = 5 * 1024 * 1024;
 /** Maximum non-hidden CVs per candidate (CV-01 AC2). */
 export const MAX_ACTIVE_CVS = 5;
+/** Daily reparse cap per CV (AI-01 AC4, api-spec.md section 3.6). */
+export const MAX_REPARSE_PER_DAY = 3;
+
+export const reparseCvResponseSchema = z
+  .object({
+    id: z.uuid(),
+    aiStatus: z.literal('PENDING'),
+  })
+  .meta({ id: 'ReparseCvResponse' });
+
+export type ReparseCvResponse = z.infer<typeof reparseCvResponseSchema>;
 
 export const cvIdParamSchema = z.uuid();
 

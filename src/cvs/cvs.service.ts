@@ -1,18 +1,27 @@
+import { InjectQueue } from '@nestjs/bullmq';
 import { createHash, randomBytes } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
+import { todayVn } from '../common/date-vn.js';
+import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
+import { REDIS } from '../redis/redis.module.js';
 import {
   DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
   StorageService,
 } from '../storage/storage.service.js';
+import type { CvParseJobData } from './cv-parse.processor.js';
 import {
   MAX_ACTIVE_CVS,
   MAX_CV_BYTES,
+  MAX_REPARSE_PER_DAY,
   toCvDetail,
   toCvSummary,
   type CvDetailResponse,
   type CvDownloadUrlResponse,
   type CvListResponse,
   type CvSummaryResponse,
+  type ReparseCvResponse,
 } from './cv.schemas.js';
 import { CvsErrors } from './cvs.errors.js';
 import { CvsRepository } from './cvs.repository.js';
@@ -69,6 +78,9 @@ export class CvsService {
   constructor(
     private readonly cvs: CvsRepository,
     private readonly storage: StorageService,
+    @InjectQueue(QUEUE_NAMES.CV_PARSE)
+    private readonly cvParseQueue: Queue<CvParseJobData>,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   async uploadCv(
@@ -113,6 +125,7 @@ export class CvsService {
       if (!created) {
         throw CvsErrors.cvLimitReached();
       }
+      await this.safeEnqueueParse({ cvId: created.id, force: false });
       return toCvSummary(created);
     } catch (error) {
       await this.cleanupObject(fileKey);
@@ -171,6 +184,56 @@ export class CvsService {
       throw CvsErrors.cvNotFound();
     }
     return toCvSummary(updated);
+  }
+
+  /**
+   * AI-01 AC4 / UC-09: retries parsing a FAILED CV (excluding `AI_CV_NO_TEXT`)
+   * up to 3 times per CV per Vietnam day.
+   */
+  async reparseCv(
+    candidateId: string,
+    cvId: string,
+  ): Promise<ReparseCvResponse> {
+    const cv = await this.cvs.findDetailForCandidate(cvId, candidateId);
+    if (!cv) {
+      throw CvsErrors.cvNotFound();
+    }
+    if (cv.aiStatus !== 'FAILED' || cv.aiErrorCode === 'AI_CV_NO_TEXT') {
+      throw CvsErrors.cvNotReparsable();
+    }
+
+    const rateKey = `cv:reparse:${cvId}:${todayVn()}`;
+    const count = await this.redis.incr(rateKey);
+    if (count === 1) {
+      await this.redis.expire(rateKey, 25 * 3_600);
+    }
+    if (count > MAX_REPARSE_PER_DAY) {
+      await this.redis.decr(rateKey).catch(() => undefined);
+      throw CvsErrors.reparseLimitReached();
+    }
+
+    const updated = await this.cvs.resetForReparse(cvId, candidateId);
+    if (!updated) {
+      await this.redis.decr(rateKey).catch(() => undefined);
+      throw CvsErrors.cvNotReparsable();
+    }
+
+    await this.safeEnqueueParse({ cvId, force: true });
+    return { id: cvId, aiStatus: 'PENDING' };
+  }
+
+  private async safeEnqueueParse(data: CvParseJobData): Promise<void> {
+    const jobId = data.force
+      ? buildJobId('parse', data.cvId, String(Date.now()))
+      : buildJobId('parse', data.cvId);
+    try {
+      await this.cvParseQueue.add('parse-cv', data, { jobId });
+    } catch (error) {
+      this.logger.warn(
+        { err: error, cvId: data.cvId, jobId },
+        'Failed to enqueue cv-parse job; maintenance queue will recover it',
+      );
+    }
   }
 
   private async cleanupObject(fileKey: string): Promise<void> {
