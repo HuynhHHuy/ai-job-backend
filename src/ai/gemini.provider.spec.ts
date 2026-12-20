@@ -59,7 +59,8 @@ describe('GeminiProvider & versioned prompts (S4-02)', () => {
     expect(url).not.toContain('test-key');
     const headers = (init?.headers ?? {}) as Record<string, string>;
     expect(headers['x-goog-api-key']).toBe('test-key');
-    const sentBody = JSON.parse(String(init?.body)) as {
+    const rawBody = typeof init?.body === 'string' ? init.body : '';
+    const sentBody = JSON.parse(rawBody) as {
       generationConfig: { responseJsonSchema: unknown };
     };
     expect(sentBody.generationConfig.responseJsonSchema).toEqual(

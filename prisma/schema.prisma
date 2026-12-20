@@ -289,3 +289,48 @@ model ApplicationStatusHistory {
   @@index([applicationId, changedAt])
   @@map("application_status_history")
 }
+
+enum AiTask {
+  PARSE_CV
+  MATCH
+  EMBED
+  SUGGEST
+
+  @@map("ai_task")
+}
+
+/// Content-addressed LLM/embedding cache (erd.md 3, NFR-17).
+/// Rows older than 90 days are pruned by the `maintenance` queue (S4-06).
+model AiCache {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  task          AiTask
+  inputHash     String   @map("input_hash") @db.Char(64)
+  model         String
+  promptVersion String   @map("prompt_version")
+  output        Json
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([task, inputHash, model, promptVersion])
+  @@index([createdAt])
+  @@map("ai_cache")
+}
+
+/// Telemetry & daily-quota ledger for every AiService invocation (erd.md 3, ADMIN-03, NFR-17).
+model AiCall {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  task      AiTask
+  provider  String
+  model     String
+  cacheHit  Boolean  @map("cache_hit")
+  success   Boolean
+  latencyMs Int      @map("latency_ms")
+  tokensIn  Int?     @map("tokens_in")
+  tokensOut Int?     @map("tokens_out")
+  errorCode String?  @map("error_code")
+  userId    String?  @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([task, createdAt])
+  @@map("ai_calls")
+}

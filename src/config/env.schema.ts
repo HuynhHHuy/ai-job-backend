@@ -78,6 +78,8 @@ export const envSchema = z.object({
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
   GEMINI_EMBED_MODEL: z.string().min(1).default('gemini-embedding-001'),
+  // Hard cap on live (non-cached) LLM/embedding calls per VN day (NFR-17).
+  AI_DAILY_LIMIT: z.coerce.number().int().min(1).max(100_000).default(500),
 }).superRefine((env, ctx) => {
   if (env.AI_PROVIDER === 'gemini' && !env.GEMINI_API_KEY?.trim()) {
     ctx.addIssue({

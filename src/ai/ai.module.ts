@@ -1,11 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
+import { PrismaModule } from '../prisma/prisma.module.js';
 import { AI_PROVIDER } from './ai-provider.interface.js';
+import { AiRepository } from './ai.repository.js';
+import { AiService } from './ai.service.js';
 import { FakeAiProvider } from './fake-ai.provider.js';
 import { GeminiProvider } from './gemini.provider.js';
 
 @Module({
+  imports: [PrismaModule],
   providers: [
     {
       provide: AI_PROVIDER,
@@ -23,7 +27,9 @@ import { GeminiProvider } from './gemini.provider.js';
         return new FakeAiProvider(config);
       },
     },
+    AiRepository,
+    AiService,
   ],
-  exports: [AI_PROVIDER],
+  exports: [AI_PROVIDER, AiService],
 })
 export class AiModule {}

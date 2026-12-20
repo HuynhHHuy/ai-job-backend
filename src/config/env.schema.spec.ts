@@ -30,6 +30,7 @@ describe('envSchema', () => {
       FAKE_AI_DELAY_MS: 1_500,
       GEMINI_MODEL: 'gemini-2.5-flash',
       GEMINI_EMBED_MODEL: 'gemini-embedding-001',
+      AI_DAILY_LIMIT: 500,
     });
   });
 
