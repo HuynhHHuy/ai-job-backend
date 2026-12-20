@@ -153,7 +153,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S4-04 | ~~Trích text từ PDF; phát hiện PDF dạng ảnh; regex trích email/SĐT~~ **Xong 20/12** | BE | AI-01 AC1, AC2 | 1.5 | |
 | S4-05 | ~~Processor `cv-parse`: trạng thái, schema Zod, retry; API trả trạng thái để polling; parse lại (3 lần/CV/ngày)~~ **Xong 20/12** | BE | AI-01 | 3 | S4-03, S4-04 |
 | S4-06 | ~~Queue `maintenance`: đẩy lại bản ghi `PENDING`/kẹt `PROCESSING`; xoá refresh token và `ai_cache` cũ~~ **Xong 20/12** | BE | NFR-04, NFR-05 | 1.5 | S4-05 |
-| S4-07 | Danh sách "Tin của tôi" kèm tổng số đơn, số đơn mới (`SUBMITTED`), nhãn "Hết hạn" | BE | JOB-04 | 1.5 | S2-04 |
+| S4-07 | ~~Danh sách "Tin của tôi" kèm tổng số đơn, số đơn mới (`SUBMITTED`), nhãn "Hết hạn"~~ **Xong 20/12** | BE | JOB-04 | 1.5 | S2-04 |
 | S4-08 | Frontend: trang nhà tuyển dụng — company, danh sách tin, tạo/sửa/đăng/đóng/mở lại tin, hai ô kỹ năng | FE | JOB-01 → 04 | 3.5 | S4-07 |
 | | | | **Tổng** | **18** | |
 

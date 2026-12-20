@@ -5,7 +5,7 @@ import type {
   WorkMode,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { JobRow, PublicJobRow } from './job.schemas.js';
+import type { JobCounts, JobRow, PublicJobRow } from './job.schemas.js';
 
 const JOB_COLUMNS = {
   id: true,
@@ -73,6 +73,71 @@ export class JobsRepository {
       where: { id, companyId, deletedAt: null },
       select: JOB_COLUMNS,
     });
+  }
+
+  /** Lists non-deleted jobs owned by `companyId`, ordered by `updatedAt DESC` (JOB-04). */
+  async findByCompany(input: {
+    companyId: string;
+    status?: JobStatus;
+    page: number;
+    pageSize: number;
+  }): Promise<{ rows: JobRow[]; total: number }> {
+    const where = {
+      companyId: input.companyId,
+      deletedAt: null,
+      ...(input.status ? { status: input.status } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.job.findMany({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        skip: (input.page - 1) * input.pageSize,
+        take: input.pageSize,
+        select: JOB_COLUMNS,
+      }),
+      this.prisma.job.count({ where }),
+    ]);
+    return { rows, total };
+  }
+
+  /**
+   * Aggregates total, SUBMITTED (new), and AI-scored application counts per job
+   * in a single SQL query (JOB-04 AC1, JOB-03 AC6).
+   */
+  async getApplicationCounts(
+    jobIds: readonly string[],
+  ): Promise<Map<string, JobCounts>> {
+    const map = new Map<string, JobCounts>();
+    if (jobIds.length === 0) {
+      return map;
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        jobId: string;
+        applicationCount: number;
+        newApplicationCount: number;
+        scoredApplicationCount: number;
+      }>
+    >`
+      SELECT
+        "job_id"::text AS "jobId",
+        COUNT(*)::int AS "applicationCount",
+        COUNT(*) FILTER (WHERE "status" = 'SUBMITTED'::"application_status")::int AS "newApplicationCount",
+        COUNT(*) FILTER (WHERE "ai_status" = 'DONE'::"ai_status")::int AS "scoredApplicationCount"
+      FROM "applications"
+      WHERE "job_id" = ANY(${jobIds}::uuid[])
+      GROUP BY "job_id"
+    `;
+
+    for (const row of rows) {
+      map.set(row.jobId, {
+        applicationCount: row.applicationCount,
+        newApplicationCount: row.newApplicationCount,
+        scoredApplicationCount: row.scoredApplicationCount,
+      });
+    }
+    return map;
   }
 
   /**

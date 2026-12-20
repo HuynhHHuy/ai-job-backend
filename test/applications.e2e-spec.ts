@@ -131,6 +131,15 @@ describe.runIf(
     expect(listRes.body.meta.total).toBe(1);
     expect(listRes.body.data[0].id).toBe(appId);
 
+    // 4b. Recruiter GET /me/jobs reflects applicationCount=1 and newApplicationCount=1 (JOB-04)
+    const myJobsRes = await request(http)
+      .get('/api/v1/me/jobs?status=OPEN')
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .expect(200);
+    expect(myJobsRes.body.meta.total).toBe(1);
+    expect(myJobsRes.body.data[0].applicationCount).toBe(1);
+    expect(myJobsRes.body.data[0].newApplicationCount).toBe(1);
+
     // 5. Deleting a job that has applications is rejected (JOB-03 AC3)
     const delJob = await request(http)
       .delete(`/api/v1/jobs/${jobId}`)
@@ -162,6 +171,14 @@ describe.runIf(
       [null, 'SUBMITTED'],
       ['SUBMITTED', 'WITHDRAWN'],
     ]);
+
+    // 7b. After withdraw: total stays 1 while SUBMITTED (newApplicationCount) drops to 0
+    const myJobsAfterWithdraw = await request(http)
+      .get('/api/v1/me/jobs?status=OPEN')
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .expect(200);
+    expect(myJobsAfterWithdraw.body.data[0].applicationCount).toBe(1);
+    expect(myJobsAfterWithdraw.body.data[0].newApplicationCount).toBe(0);
 
     // 8. Second withdraw -> 422 INVALID_STATUS_TRANSITION
     const secondWithdraw = await request(http)

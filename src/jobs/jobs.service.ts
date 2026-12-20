@@ -8,8 +8,10 @@ import {
   toRecruiterJobDetailResponse,
   toRecruiterJobResponse,
   type CreateJobBody,
+  type MyJobsQuery,
   type PublicJobDetailResponse,
   type RecruiterJobDetailResponse,
+  type RecruiterJobListResponse,
   type RecruiterJobResponse,
   type UpdateJobBody,
 } from './job.schemas.js';
@@ -215,16 +217,51 @@ export class JobsService {
       );
       throw stillThere ? JobsErrors.jobModified() : JobsErrors.jobNotFound();
     }
-    return toRecruiterJobDetailResponse(updated, undefined, today);
+    const counts = await this.jobs.getApplicationCounts([updated.id]);
+    return toRecruiterJobDetailResponse(
+      updated,
+      counts.get(updated.id),
+      today,
+    );
   }
 
-  /** JOB-03 / JOB-03 AC6: recruiter's own job detail (counts wired in S4-07). */
+  /** JOB-04: lists recruiter's own jobs with total/new application counts and `isExpired`. */
+  async listMyJobs(
+    userId: string,
+    query: MyJobsQuery,
+  ): Promise<RecruiterJobListResponse> {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    const company = await this.companies.findByOwnerId(userId);
+    if (!company) {
+      return { data: [], meta: { page, pageSize, total: 0 } };
+    }
+
+    const { rows, total } = await this.jobs.findByCompany({
+      companyId: company.id,
+      status: query.status,
+      page,
+      pageSize,
+    });
+    const counts = await this.jobs.getApplicationCounts(rows.map((r) => r.id));
+    const today = todayVn();
+
+    return {
+      data: rows.map((row) =>
+        toRecruiterJobResponse(row, counts.get(row.id), today),
+      ),
+      meta: { page, pageSize, total },
+    };
+  }
+
+  /** JOB-03 / JOB-03 AC6: recruiter's own job detail with live application counts. */
   async getMyJob(
     userId: string,
     jobId: string,
   ): Promise<RecruiterJobDetailResponse> {
     const job = await this.findOwnedJobOrThrow(userId, jobId);
-    return toRecruiterJobDetailResponse(job);
+    const counts = await this.jobs.getApplicationCounts([job.id]);
+    return toRecruiterJobDetailResponse(job, counts.get(job.id));
   }
 
   /**
@@ -273,7 +310,8 @@ export class JobsService {
     if (!updated) {
       throw await this.classifyTransitionConflict(job.id, job.companyId);
     }
-    return toRecruiterJobResponse(updated, undefined, today);
+    const counts = await this.jobs.getApplicationCounts([updated.id]);
+    return toRecruiterJobResponse(updated, counts.get(updated.id), today);
   }
 
   /** JOB-03 AC1 / BR-04: OPEN → CLOSED. */
@@ -292,7 +330,8 @@ export class JobsService {
     if (!updated) {
       throw await this.classifyTransitionConflict(job.id, job.companyId);
     }
-    return toRecruiterJobResponse(updated);
+    const counts = await this.jobs.getApplicationCounts([updated.id]);
+    return toRecruiterJobResponse(updated, counts.get(updated.id));
   }
 
   /**
@@ -322,7 +361,8 @@ export class JobsService {
     if (!updated) {
       throw await this.classifyTransitionConflict(job.id, job.companyId);
     }
-    return toRecruiterJobResponse(updated, undefined, today);
+    const counts = await this.jobs.getApplicationCounts([updated.id]);
+    return toRecruiterJobResponse(updated, counts.get(updated.id), today);
   }
 
   /** JOB-03 AC3: soft-deletes a job unless it already has applications. */
