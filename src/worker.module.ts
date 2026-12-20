@@ -3,10 +3,15 @@ import { ConfigModule } from '@nestjs/config';
 import { AppConfigModule } from './config/config.module.js';
 import { CvsWorkerModule } from './cvs/cvs-worker.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
+import { MaintenanceWorkerModule } from './maintenance/maintenance-worker.module.js';
 import { NotificationsWorkerModule } from './notifications/notifications-worker.module.js';
 import { QueueModule } from './queue/queue.module.js';
 
-const PROCESSOR_MODULES = [NotificationsWorkerModule, CvsWorkerModule];
+const PROCESSOR_MODULES = [
+  NotificationsWorkerModule,
+  CvsWorkerModule,
+  MaintenanceWorkerModule,
+];
 
 /**
  * Aggregates all BullMQ `@Processor` modules. Kept empty in `@Module({})` so
