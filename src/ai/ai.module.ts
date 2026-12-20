@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import { AI_PROVIDER } from './ai-provider.interface.js';
 import { FakeAiProvider } from './fake-ai.provider.js';
+import { GeminiProvider } from './gemini.provider.js';
 
 @Module({
   providers: [
@@ -10,11 +11,14 @@ import { FakeAiProvider } from './fake-ai.provider.js';
       provide: AI_PROVIDER,
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => {
-        const provider = config.get('AI_PROVIDER', { infer: true });
-        if (provider !== 'fake') {
-          throw new Error(
-            `AI_PROVIDER="${provider}" is not implemented yet (wired in S4-02)`,
-          );
+        if (config.get('AI_PROVIDER', { infer: true }) === 'gemini') {
+          return new GeminiProvider({
+            apiKey: config.get('GEMINI_API_KEY', { infer: true }) ?? '',
+            defaultModel: config.get('GEMINI_MODEL', { infer: true }),
+            defaultEmbedModel: config.get('GEMINI_EMBED_MODEL', {
+              infer: true,
+            }),
+          });
         }
         return new FakeAiProvider(config);
       },
