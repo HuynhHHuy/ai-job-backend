@@ -7,6 +7,7 @@ CSDL: PostgreSQL 17 + extension `vector` (pgvector) và `pg_trgm`. Schema quản
 ## 1. Sơ đồ
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#eff6ff', 'primaryBorderColor': '#2563eb', 'primaryTextColor': '#0f172a', 'lineColor': '#64748b', 'secondaryColor': '#f8fafc', 'tertiaryColor': '#f1f5f9'}}}%%
 erDiagram
     users ||--o{ refresh_tokens : "có"
     users ||--o| companies : "sở hữu (recruiter)"

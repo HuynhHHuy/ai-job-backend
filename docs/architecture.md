@@ -8,13 +8,18 @@ Tài liệu mô tả hệ thống được ghép từ những thành phần nào
 
 ```mermaid
 flowchart LR
-    C([Ứng viên]) --> W
-    R([Nhà tuyển dụng]) --> W
-    A([Admin]) --> W
-    W[AI Job Platform] --> LLM[(LLM API<br/>Gemini)]
-    W --> M[(Dịch vụ email<br/>Resend)]
+    C([Ứng viên]):::actor --> W
+    R([Nhà tuyển dụng]):::actor --> W
+    A([Admin]):::actor --> W
+    W[AI Job Platform]:::app --> LLM[(LLM API<br/>Gemini)]:::ai
+    W --> M[(Dịch vụ email<br/>Resend)]:::ext
     M -.-> C
     M -.-> R
+
+    classDef actor fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef app fill:#dcfce7,stroke:#16a34a,color:#14532d,font-weight:bold
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef ext fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
 | Hệ thống ngoài | Dùng để | Nếu hỏng thì |
@@ -26,19 +31,26 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    U([Trình duyệt]) -->|HTTPS · app.domain| WEB[ai-job-frontend<br/>Next.js]
-    U -->|HTTPS · api.domain<br/>REST/JSON + JWT, cookie refresh, upload CV| API[API<br/>NestJS · main.ts]
-    API -->|Prisma| PG[(PostgreSQL<br/>+ pgvector)]
-    API -->|lưu file, ký URL tải| S3[(Object storage<br/>RustFS / R2)]
-    API -->|embed câu truy vấn, timeout 3s| LLM[(LLM API)]
-    API -->|enqueue| RQ[(Redis<br/>BullMQ)]
+    U([Trình duyệt]):::actor -->|HTTPS · app.domain| WEB[ai-job-frontend<br/>Next.js]:::fe
+    U -->|HTTPS · api.domain<br/>REST/JSON + JWT, cookie refresh, upload CV| API[API<br/>NestJS · main.ts]:::be
+    API -->|Prisma| PG[(PostgreSQL<br/>+ pgvector)]:::data
+    API -->|lưu file, ký URL tải| S3[(Object storage<br/>RustFS / R2)]:::data
+    API -->|embed câu truy vấn, timeout 3s| LLM[(LLM API)]:::ai
+    API -->|enqueue| RQ[(Redis<br/>BullMQ)]:::data
     API -->|rate limit| RQ
-    RQ -->|consume| WK[Worker<br/>NestJS · worker.ts]
+    RQ -->|consume| WK[Worker<br/>NestJS · worker.ts]:::ai
     WK -->|Prisma| PG
     WK -->|đọc PDF| S3
     WK --> LLM
-    WK --> MAIL[(Email)]
+    WK --> MAIL[(Email)]:::ext
     U -.->|tải file qua presigned URL| S3
+
+    classDef actor fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef fe fill:#e0e7ff,stroke:#4f46e5,color:#312e81
+    classDef be fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef data fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef ext fill:#fce7f3,stroke:#db2777,color:#831843
 ```
 
 | Thành phần | Repo | Vai trò | Scale |
@@ -59,28 +71,34 @@ API và worker dùng chung codebase, chung module nghiệp vụ, chỉ khác mod
 ```mermaid
 flowchart TB
     subgraph HTTP[Chỉ API]
-        AUTHC[auth controller] & JOBC[jobs controller] & CVC[cvs controller] & APPC[applications controller] & SHC[shortlists controller] & SRC[search controller] & ADMC[admin controller]
+        AUTHC[auth controller]:::fe & JOBC[jobs controller]:::fe & CVC[cvs controller]:::fe & APPC[applications controller]:::fe & SHC[shortlists controller]:::fe & SRC[search controller]:::fe & ADMC[admin controller]:::fe
     end
     subgraph DOMAIN[Dùng chung]
-        AUTH[auth] --> USERS[users]
-        JOBS[jobs] --> COMP[companies]
-        CVS[cvs] --> STORAGE[storage]
-        APPS[applications] --> JOBS & CVS
-        SHARE[shortlists] --> APPS
-        SEARCH[search] --> JOBS & AI
-        AI[ai<br/>AiProvider]
-        NOTI[notifications]
-        QUEUE[queue]
+        AUTH[auth]:::be --> USERS[users]:::be
+        JOBS[jobs]:::be --> COMP[companies]:::be
+        CVS[cvs]:::be --> STORAGE[storage]:::data
+        APPS[applications]:::be --> JOBS & CVS
+        SHARE[shortlists]:::be --> APPS
+        SEARCH[search]:::be --> JOBS & AI
+        AI[ai<br/>AiProvider]:::ai
+        NOTI[notifications]:::be
+        QUEUE[queue]:::data
     end
     subgraph WORKER[Chỉ worker]
-        P1[cv-parse processor] & P2[application-score processor] & P3[embed processor] & P4[cv-suggest processor] & P5[email processor] & P6[maintenance processor]
+        P1[cv-parse processor]:::ai & P2[application-score processor]:::ai & P3[embed processor]:::ai & P4[cv-suggest processor]:::ai & P5[email processor]:::ai & P6[maintenance processor]:::ai
     end
     subgraph CORE[Hạ tầng]
-        PRISMA[prisma] & CONFIG[config] & LOGGER[logger] & HEALTH[health]
+        PRISMA[prisma]:::core & CONFIG[config]:::core & LOGGER[logger]:::core & HEALTH[health]:::core
     end
     HTTP --> DOMAIN
     WORKER --> DOMAIN
     DOMAIN --> CORE
+
+    classDef fe fill:#e0e7ff,stroke:#4f46e5,color:#312e81
+    classDef be fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef data fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef core fill:#f1f5f9,stroke:#64748b,color:#1e293b
 ```
 
 | Module | Trách nhiệm |
@@ -157,6 +175,7 @@ Nguyên tắc:
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor U as Ứng viên
     participant W as Web
     participant A as API
@@ -166,31 +185,37 @@ sequenceDiagram
     participant K as Worker
     participant L as LLM
 
-    U->>W: Chọn file PDF
-    W->>A: POST /cvs (multipart)
-    A->>A: Kiểm tra quyền, loại file (magic bytes), ≤ 5 MB, ≤ 5 CV
-    A->>S: Lưu file cvs/{candidate}/{cv}.pdf
-    A->>DB: INSERT cvs (ai_status = PENDING)
-    A->>Q: add cv-parse {cvId}
-    A-->>W: 201 {id, ai_status: PENDING}
+    rect rgb(239, 246, 255)
+        Note over U,Q: Đồng bộ — nhận file và trả về ngay (< 500 ms)
+        U->>W: Chọn file PDF
+        W->>A: POST /cvs (multipart)
+        A->>A: Kiểm tra quyền, loại file (magic bytes), ≤ 5 MB, ≤ 5 CV
+        A->>S: Lưu file cvs/{candidate}/{cv}.pdf
+        A->>DB: INSERT cvs (ai_status = PENDING)
+        A->>Q: add cv-parse {cvId}
+        A-->>W: 201 {id, ai_status: PENDING}
+    end
     loop Polling mỗi 2–3 giây
         W->>A: GET /cvs/{id}
         A-->>W: ai_status
     end
-    Q->>K: cv-parse {cvId}
-    K->>DB: ai_status = PROCESSING
-    K->>S: Tải PDF
-    K->>K: Trích text (không có text → FAILED)
-    K->>K: Regex lấy email, SĐT → che trong text
-    K->>DB: Tra ai_cache theo file_sha256
-    alt Cache miss
-        K->>L: parseCv(text đã che)
-        L-->>K: JSON
-        K->>K: Validate Zod (sai → ném lỗi, retry)
-        K->>DB: Lưu ai_cache
+    rect rgb(245, 243, 255)
+        Note over Q,L: Bất đồng bộ — Worker trích text, gọi LLM và embed
+        Q->>K: cv-parse {cvId}
+        K->>DB: ai_status = PROCESSING
+        K->>S: Tải PDF
+        K->>K: Trích text (không có text → FAILED)
+        K->>K: Regex lấy email, SĐT → che trong text
+        K->>DB: Tra ai_cache theo file_sha256
+        alt Cache miss
+            K->>L: parseCv(text đã che)
+            L-->>K: JSON
+            K->>K: Validate Zod (sai → ném lỗi, retry)
+            K->>DB: Lưu ai_cache
+        end
+        K->>L: embed(CV)
+        K->>DB: Lưu raw_text, parsed (+ email, SĐT từ regex), embedding, ai_status = DONE
     end
-    K->>L: embed(CV)
-    K->>DB: Lưu raw_text, parsed (+ email, SĐT từ regex), embedding, ai_status = DONE
 ```
 
 File đi qua API (multipart) cho đơn giản và để API kiểm tra nội dung file. Nếu sau này cần giảm tải API, có thể chuyển sang upload thẳng lên storage bằng presigned URL rồi để worker kiểm tra file.
@@ -199,6 +224,7 @@ File đi qua API (multipart) cho đơn giản và để API kiểm tra nội dun
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor U as Ứng viên
     participant A as API
     participant DB as PostgreSQL
@@ -206,23 +232,29 @@ sequenceDiagram
     participant K as Worker
     participant L as LLM
 
-    U->>A: POST /jobs/{jobId}/applications {cvId, coverLetter}
-    A->>DB: Kiểm tra tin OPEN còn hạn, CV thuộc ứng viên
-    A->>DB: Transaction: INSERT applications (SUBMITTED, ai PENDING) + history
-    Note over A,DB: Trùng (job, candidate) → 409
-    A->>Q: add application-score {appId}, add email {new-application, application-received}
-    A-->>U: 201 (< 500 ms)
-    Q->>K: application-score {appId}
-    K->>DB: Đọc đơn, CV, tin
-    alt CV chưa parse xong (tối đa 30 lần)
-        K->>Q: moveToDelayed +30s, DelayedError
-    else CV FAILED
-        K->>DB: application ai_status = FAILED
-    else CV DONE
-        K->>DB: Tra ai_cache (hash CV + JD)
-        K->>L: matchCvToJob (nếu cache miss)
-        K->>K: Validate Zod, điểm 0–100
-        K->>DB: Lưu match_score, match_result, DONE
+    rect rgb(239, 246, 255)
+        Note over U,Q: Đồng bộ — lưu đơn và đẩy vào hàng đợi
+        U->>A: POST /jobs/{jobId}/applications {cvId, coverLetter}
+        A->>DB: Kiểm tra tin OPEN còn hạn, CV thuộc ứng viên
+        A->>DB: Transaction: INSERT applications (SUBMITTED, ai PENDING) + history
+        Note over A,DB: Trùng (job, candidate) → 409
+        A->>Q: add application-score {appId}, add email {new-application, application-received}
+        A-->>U: 201 (< 500 ms)
+    end
+    rect rgb(245, 243, 255)
+        Note over Q,L: Bất đồng bộ — Worker chấm điểm CV so với JD
+        Q->>K: application-score {appId}
+        K->>DB: Đọc đơn, CV, tin
+        alt CV chưa parse xong (tối đa 30 lần)
+            K->>Q: moveToDelayed +30s, DelayedError
+        else CV FAILED
+            K->>DB: application ai_status = FAILED
+        else CV DONE
+            K->>DB: Tra ai_cache (hash CV + JD)
+            K->>L: matchCvToJob (nếu cache miss)
+            K->>K: Validate Zod, điểm 0–100
+            K->>DB: Lưu match_score, match_result, DONE
+        end
     end
 ```
 
@@ -242,24 +274,32 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
+    autonumber
     participant W as Web (app.domain)
     participant A as API (api.domain)
     participant DB as PostgreSQL
 
-    W->>A: POST /api/v1/auth/login {email, password}
-    A->>DB: Tìm user, verify argon2id, chỉ khi mật khẩu đúng mới kiểm tra LOCKED (403)
-    A->>DB: INSERT refresh_tokens (hash, family mới)
-    A-->>W: access token (15 phút) trong body + Set-Cookie refresh (7 ngày)
+    rect rgb(239, 246, 255)
+        Note over W,DB: Đăng nhập (AUTH-02)
+        W->>A: POST /api/v1/auth/login {email, password}
+        A->>DB: Tìm user, verify argon2id, chỉ khi mật khẩu đúng mới kiểm tra LOCKED (403)
+        A->>DB: INSERT refresh_tokens (hash, family mới)
+        A-->>W: access token (15 phút) trong body + Set-Cookie refresh (7 ngày)
+    end
     Note over W,A: Các request khác gửi Authorization: Bearer
     Note over W,A: Access token hết hạn hoặc tải lại trang
     W->>A: POST /api/v1/auth/refresh (credentials: include, kiểm tra Origin)
     A->>DB: Tìm theo hash
     alt Token hợp lệ, chưa thu hồi
-        A->>DB: Thu hồi token cũ, tạo token mới cùng family
-        A-->>W: access token mới + Set-Cookie refresh mới
+        rect rgb(240, 253, 244)
+            A->>DB: Thu hồi token cũ, tạo token mới cùng family
+            A-->>W: access token mới + Set-Cookie refresh mới
+        end
     else Token đã bị thay trước đó (dùng lại)
-        A->>DB: Thu hồi mọi refresh token của user (AUTH-03 AC2)
-        A-->>W: 401 + xoá cookie
+        rect rgb(254, 242, 242)
+            A->>DB: Thu hồi mọi refresh token của user (AUTH-03 AC2)
+            A-->>W: 401 + xoá cookie
+        end
     end
 ```
 
@@ -332,20 +372,27 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    DEV[Push / merge main] --> GH[GitHub Actions]
-    GH -->|frontend| VC[Vercel<br/>app.domain]
-    GH -->|backend: image Docker| REG[(GHCR)]
+    DEV[Push / merge main]:::core --> GH[GitHub Actions]:::core
+    GH -->|frontend| VC[Vercel<br/>app.domain]:::fe
+    GH -->|backend: image Docker| REG[(GHCR)]:::core
     GH -->|SSH: migrate, compose pull + up| VPS
     subgraph VPS[VPS · Docker Compose · ai-job-infra]
-        CADDY[Caddy<br/>HTTPS api.domain] --> API2[api]
-        WK2[worker]
-        RD2[(Redis<br/>noeviction + AOF)]
+        CADDY[Caddy<br/>HTTPS api.domain]:::be --> API2[api]:::be
+        WK2[worker]:::ai
+        RD2[(Redis<br/>noeviction + AOF)]:::data
         API2 & WK2 --> RD2
     end
     REG -.pull.-> API2 & WK2
-    API2 & WK2 --> PG2[(Postgres managed<br/>Neon / Supabase, pgvector)]
-    API2 & WK2 --> R2[(Cloudflare R2)]
-    WK2 --> RS[(Resend)]
+    API2 & WK2 --> PG2[(Postgres managed<br/>Neon / Supabase, pgvector)]:::data
+    API2 & WK2 --> R2[(Cloudflare R2)]:::data
+    WK2 --> RS[(Resend)]:::ext
+
+    classDef core fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef fe fill:#e0e7ff,stroke:#4f46e5,color:#312e81
+    classDef be fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef data fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef ext fill:#fce7f3,stroke:#db2777,color:#831843
 ```
 
 | Môi trường | Mô tả |
