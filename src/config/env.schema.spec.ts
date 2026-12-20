@@ -21,6 +21,10 @@ describe('envSchema', () => {
       S3_REGION: 'us-east-1',
       S3_BUCKET: 'ai-job-cvs',
       S3_FORCE_PATH_STYLE: true,
+      RUN_WORKER_IN_API: false,
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: 1025,
+      MAIL_FROM: 'AI Job Platform <no-reply@aijob.local>',
     });
   });
 
@@ -69,6 +73,7 @@ describe('envSchema', () => {
     ['TRUST_PROXY_HOPS', '-1'],
     ['S3_ENDPOINT', 'not-a-url'],
     ['S3_FORCE_PATH_STYLE', 'yes'],
+    ['RUN_WORKER_IN_API', 'yes'],
   ])('rejects %s=%s', (key, value) => {
     expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(
       false,

@@ -7,3 +7,5 @@ allowBuilds:
   # Ships prebuilt binaries (win32, linux glibc/musl); its install script
   # only compiles from source when none fits.
   argon2: false
+  # Optional native accelerator for bullmq's msgpackr; JS fallback avoids C++ build in CI.
+  msgpackr-extract: false

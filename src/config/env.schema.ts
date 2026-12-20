@@ -55,6 +55,19 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  // Run BullMQ worker processors inside the API process for local dev (ADR-002).
+  // Keep false in production where `dist/worker.js` runs as a separate service.
+  RUN_WORKER_IN_API: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  // Outbound email: Mailpit locally (ai-job-infra), Resend SMTP/API in production (S3-06).
+  SMTP_HOST: z.string().min(1).default('127.0.0.1'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  MAIL_FROM: z
+    .string()
+    .min(1)
+    .default('AI Job Platform <no-reply@aijob.local>'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -48,6 +48,9 @@ model User {
   auditLogs     AuditLog[]
   company       Company?
   createdJobs   Job[]
+  cvs           Cv[]
+  applications  Application[]
+  statusChanges ApplicationStatusHistory[]
 
   @@map("users")
 }
@@ -176,8 +179,9 @@ model Job {
   createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  createdBy User    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdBy    User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  applications Application[]
 
   @@index([companyId, status])
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -185,4 +189,103 @@ model Job {
   @@index([requiredSkills], type: Gin)
   @@index([niceToHaveSkills], type: Gin)
   @@map("jobs")
+}
+
+enum AiStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+
+  @@map("ai_status")
+}
+
+/// Candidate CV PDF metadata and AI parse output (CV-01, CV-02, AI-01, BR-07).
+/// Partial unique index `(candidate_id) WHERE is_default = true` is managed in
+/// raw SQL in the migration (erd.md section 3).
+model Cv {
+  id             String                       @id @default(uuid(7)) @db.Uuid
+  candidateId    String                       @map("candidate_id") @db.Uuid
+  fileKey        String                       @unique @map("file_key")
+  fileName       String                       @map("file_name")
+  fileSize       Int                          @map("file_size")
+  fileSha256     String                       @map("file_sha256") @db.Char(64)
+  rawText        String?                      @map("raw_text")
+  parsed         Json?
+  embedding      Unsupported("vector(768)")?
+  embeddingModel String?                      @map("embedding_model")
+  aiStatus       AiStatus                     @default(PENDING) @map("ai_status")
+  aiError        String?                      @map("ai_error")
+  aiErrorCode    String?                      @map("ai_error_code")
+  aiUpdatedAt    DateTime?                    @map("ai_updated_at") @db.Timestamptz(3)
+  isDefault      Boolean                      @default(false) @map("is_default")
+  hiddenAt       DateTime?                    @map("hidden_at") @db.Timestamptz(3)
+  createdAt      DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  candidate    User          @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  applications Application[]
+
+  @@index([candidateId, createdAt(sort: Desc)])
+  @@index([aiStatus, aiUpdatedAt])
+  @@map("cvs")
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  REVIEWING
+  SHORTLISTED
+  HIRED
+  REJECTED
+  WITHDRAWN
+
+  @@map("application_status")
+}
+
+/// Job application submitted by a candidate using one of their CVs (APP-01..06, BR-03, BR-07).
+/// `match_score` range CHECK (0..100) and `DESC NULLS LAST` index are managed in raw SQL.
+model Application {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  jobId       String            @map("job_id") @db.Uuid
+  candidateId String            @map("candidate_id") @db.Uuid
+  cvId        String            @map("cv_id") @db.Uuid
+  coverLetter String?           @map("cover_letter")
+  status      ApplicationStatus @default(SUBMITTED)
+  matchScore  Int?              @map("match_score") @db.SmallInt
+  matchResult Json?             @map("match_result")
+  aiStatus    AiStatus          @default(PENDING) @map("ai_status")
+  aiError     String?           @map("ai_error")
+  aiErrorCode String?           @map("ai_error_code")
+  aiUpdatedAt DateTime?         @map("ai_updated_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  job       Job                        @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  candidate User                       @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  cv        Cv                         @relation(fields: [cvId], references: [id], onDelete: Restrict)
+  history   ApplicationStatusHistory[]
+
+  @@unique([jobId, candidateId])
+  @@index([jobId, matchScore(sort: Desc)])
+  @@index([jobId, status])
+  @@index([candidateId, createdAt(sort: Desc)])
+  @@index([cvId])
+  @@index([aiStatus, aiUpdatedAt])
+  @@map("applications")
+}
+
+/// Append-only audit trail of every application status transition (APP-05 AC1).
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  applicationId String             @map("application_id") @db.Uuid
+  fromStatus    ApplicationStatus? @map("from_status")
+  toStatus      ApplicationStatus  @map("to_status")
+  changedById   String             @map("changed_by") @db.Uuid
+  changedAt     DateTime           @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  changedBy   User        @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, changedAt])
+  @@map("application_status_history")
 }

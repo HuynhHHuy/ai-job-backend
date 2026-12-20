@@ -132,13 +132,13 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
 | S3-01 | ~~Module `storage` (S3 API cho RustFS/R2), presigned URL tải file; thêm storage vào `/health/ready`~~ **Xong 16/12** | BE | NFR-12 | 2 | |
-| S3-02 | Upload CV: kiểm tra magic bytes, ≤ 5 MB, ≤ 5 CV, CV mặc định | BE | CV-01 | 3 | S3-01 |
-| S3-03 | Danh sách, tải, xoá/ẩn CV | BE | CV-02 | 1.5 | S3-02 |
-| S3-04 | Nộp đơn (unique, kiểm tra tin còn mở), lịch sử trạng thái; đơn của tôi; rút đơn | BE | APP-01, APP-02, APP-03 | 3.5 | S3-02 |
-| S3-05 | Hạ tầng hàng đợi: module `queue` (job id không chứa `:`, `removeOnComplete/Fail`), entrypoint `worker.ts`, chế độ `RUN_WORKER_IN_API`, Redis vào `/health/ready`, deploy worker | BE | ADR-002 | 3 | |
-| S3-06 | Email: module `notifications`, queue `email`, template; Mailpit trong compose local; Resend khi deploy (xác thực tên miền bằng DNS) | BE INF | NOTI-01, NOTI-02 | 2.5 | S3-05 |
-| S3-07 | Frontend: trang tìm việc + chi tiết tin | FE | JOB-05, JOB-06 | 2 | S2-05 |
-| S3-08 | Deploy frontend lên Vercel với tên miền `app.<domain>`, cấu hình CORS backend | FE BE | NFR-10 | 1 | S2-07 |
+| S3-02 | ~~Upload CV: kiểm tra magic bytes, ≤ 5 MB, ≤ 5 CV, CV mặc định~~ **Xong 18/12** | BE | CV-01 | 3 | S3-01 |
+| S3-03 | ~~Danh sách, tải, xoá/ẩn CV~~ **Xong 18/12** | BE | CV-02 | 1.5 | S3-02 |
+| S3-04 | ~~Nộp đơn (unique, kiểm tra tin còn mở), lịch sử trạng thái; đơn của tôi; rút đơn~~ **Xong 18/12** | BE | APP-01, APP-02, APP-03 | 3.5 | S3-02 |
+| S3-05 | ~~Hạ tầng hàng đợi: module `queue` (job id không chứa `:`, `removeOnComplete/Fail`), entrypoint `worker.ts`, chế độ `RUN_WORKER_IN_API`, Redis vào `/health/ready`~~ **Xong 18/12** *(deploy worker hoãn cùng S1-10)* | BE | ADR-002 | 3 | |
+| S3-06 | ~~Email: module `notifications`, queue `email`, template; Mailpit trong compose local~~ **Xong 18/12** *(Resend + DNS hoãn cùng S1-10)* | BE INF | NOTI-01, NOTI-02 | 2.5 | S3-05 |
+| S3-07 | ~~Frontend: trang tìm việc + chi tiết tin~~ **Xong 18/12** | FE | JOB-05, JOB-06 | 2 | S2-05 |
+| S3-08 | Deploy frontend lên Vercel với tên miền `app.<domain>`, cấu hình CORS backend *(hoãn cùng S1-10)* | FE BE | NFR-10 | 1 | S2-07 |
 | | | | **Tổng** | **18.5** | |
 
 ### Sprint 4 — Hạ tầng AI, parse CV

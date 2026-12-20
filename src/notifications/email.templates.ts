@@ -1,0 +1,72 @@
+export type EmailJobData =
+  | {
+      type: 'APPLICATION_SUBMITTED_RECRUITER';
+      to: string;
+      recruiterName: string;
+      candidateName: string;
+      jobTitle: string;
+      companyName: string;
+      applicationId: string;
+    }
+  | {
+      type: 'APPLICATION_SUBMITTED_CANDIDATE';
+      to: string;
+      candidateName: string;
+      jobTitle: string;
+      companyName: string;
+      applicationId: string;
+    };
+
+export interface RenderedEmail {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/** Renders Vietnamese notification templates for NOTI-01 and NOTI-02 (S3-06). */
+export function renderEmailTemplate(data: EmailJobData): RenderedEmail {
+  if (data.type === 'APPLICATION_SUBMITTED_RECRUITER') {
+    const subject = `Có đơn ứng tuyển mới: ${data.jobTitle}`;
+    const text = [
+      `Xin chào ${data.recruiterName},`,
+      '',
+      `Ứng viên ${data.candidateName} vừa nộp đơn vào vị trí "${data.jobTitle}" tại ${data.companyName}.`,
+      `Mã đơn: ${data.applicationId}`,
+      '',
+      'Vui lòng đăng nhập hệ thống để xem chi tiết hồ sơ.',
+    ].join('\n');
+    const html = [
+      `<p>Xin chào ${escapeHtml(data.recruiterName)},</p>`,
+      `<p>Ứng viên <strong>${escapeHtml(data.candidateName)}</strong> vừa nộp đơn vào vị trí <strong>${escapeHtml(data.jobTitle)}</strong> tại ${escapeHtml(data.companyName)}.</p>`,
+      `<p>Mã đơn: <code>${escapeHtml(data.applicationId)}</code></p>`,
+      '<p>Vui lòng đăng nhập hệ thống để xem chi tiết hồ sơ.</p>',
+    ].join('');
+    return { subject, text, html };
+  }
+
+  const subject = `Đã nhận đơn ứng tuyển: ${data.jobTitle}`;
+  const text = [
+    `Xin chào ${data.candidateName},`,
+    '',
+    `Chúng tôi đã nhận được đơn ứng tuyển của bạn cho vị trí "${data.jobTitle}" tại ${data.companyName}.`,
+    `Mã đơn: ${data.applicationId}`,
+    '',
+    'Bạn có thể theo dõi trạng thái đơn trong mục "Đơn của tôi".',
+  ].join('\n');
+  const html = [
+    `<p>Xin chào ${escapeHtml(data.candidateName)},</p>`,
+    `<p>Chúng tôi đã nhận được đơn ứng tuyển của bạn cho vị trí <strong>${escapeHtml(data.jobTitle)}</strong> tại ${escapeHtml(data.companyName)}.</p>`,
+    `<p>Mã đơn: <code>${escapeHtml(data.applicationId)}</code></p>`,
+    '<p>Bạn có thể theo dõi trạng thái đơn trong mục "Đơn của tôi".</p>',
+  ].join('');
+  return { subject, text, html };
+}
