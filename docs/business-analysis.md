@@ -37,24 +37,24 @@ Ngày: 2026-12-07 · Phiên bản: 1.0 · Trạng thái: hoàn thành giai đo�
 ```mermaid
 flowchart TB
     subgraph HM[Trưởng nhóm kỹ thuật]
-        H1[Đưa nhu cầu tuyển:<br/>vị trí, kỹ năng, số lượng]
-        H2{Duyệt danh sách<br/>rút gọn}
+        H1[Đưa nhu cầu tuyển:<br/>vị trí, kỹ năng, số lượng]:::step
+        H2{Duyệt danh sách<br/>rút gọn}:::decision
     end
     subgraph HR[Nhà tuyển dụng / HR]
-        R1[Viết JD<br/>thường sửa từ JD cũ]
-        R2[Đăng tin lên 2–3 trang<br/>tuyển dụng và group]
-        R3[Nhận CV từ nhiều kênh:<br/>email, dashboard từng trang]
-        R4[Gom CV vào Drive<br/>và bảng Excel]
-        R5[Đọc lướt từng CV,<br/>đánh giá theo cảm nhận]
-        R6[Gửi danh sách rút gọn<br/>cho trưởng nhóm]
-        R7[Hẹn phỏng vấn<br/>người được chọn]
-        R8[Báo kết quả cho người<br/>không được chọn]
+        R1[Viết JD<br/>thường sửa từ JD cũ]:::step
+        R2[Đăng tin lên 2–3 trang<br/>tuyển dụng và group]:::step
+        R3[Nhận CV từ nhiều kênh:<br/>email, dashboard từng trang]:::step
+        R4[Gom CV vào Drive<br/>và bảng Excel]:::pain
+        R5[Đọc lướt từng CV,<br/>đánh giá theo cảm nhận]:::pain
+        R6[Gửi danh sách rút gọn<br/>cho trưởng nhóm]:::step
+        R7[Hẹn phỏng vấn<br/>người được chọn]:::step
+        R8[Báo kết quả cho người<br/>không được chọn]:::pain
     end
     subgraph C[Ứng viên]
-        C1[Tìm việc trên nhiều trang<br/>bằng từ khoá]
-        C2[Đọc JD, tự đoán<br/>mình có hợp không]
-        C3[Nộp cùng một CV<br/>cho nhiều tin]
-        C4[Chờ phản hồi]
+        C1[Tìm việc trên nhiều trang<br/>bằng từ khoá]:::pain
+        C2[Đọc JD, tự đoán<br/>mình có hợp không]:::step
+        C3[Nộp cùng một CV<br/>cho nhiều tin]:::step
+        C4[Chờ phản hồi]:::pain
     end
 
     H1 --> R1 --> R2
@@ -67,6 +67,10 @@ flowchart TB
     R7 -.lời mời.-> C4
     R6 -.-> R8
     R8 -.thường bị bỏ qua.-> C4
+
+    classDef step fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef decision fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef pain fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
 ```
 
 ### 1.4. Chi tiết từng bước
@@ -161,30 +165,30 @@ Với 3–5 tin mỗi tháng (persona chị Hà), HR dành khoảng 15–40 gi�
 ```mermaid
 flowchart TB
     subgraph HM[Trưởng nhóm kỹ thuật · ngoài hệ thống]
-        H1[Đưa nhu cầu tuyển]
-        H2{Duyệt danh sách rút gọn<br/>kèm giải thích của AI}
+        H1[Đưa nhu cầu tuyển]:::human
+        H2{Duyệt danh sách rút gọn<br/>kèm giải thích của AI}:::decision
     end
     subgraph HR[Nhà tuyển dụng]
-        R1[Tạo tin trên form có cấu trúc:<br/>kỹ năng, cấp bậc, hình thức, lương]
-        R2[Đăng tin · một nơi]
-        R3[Mở danh sách ứng viên<br/>đã xếp theo điểm]
-        R4[Đọc giải thích AI,<br/>đọc kỹ CV nhóm đầu]
-        R5[Đổi trạng thái:<br/>Shortlisted / Rejected]
-        R6[Hẹn phỏng vấn]
+        R1[Tạo tin trên form có cấu trúc:<br/>kỹ năng, cấp bậc, hình thức, lương]:::human
+        R2[Đăng tin · một nơi]:::human
+        R3[Mở danh sách ứng viên<br/>đã xếp theo điểm]:::human
+        R4[Đọc giải thích AI,<br/>đọc kỹ CV nhóm đầu]:::human
+        R5[Đổi trạng thái:<br/>Shortlisted / Rejected]:::human
+        R6[Hẹn phỏng vấn]:::human
     end
     subgraph SYS[Hệ thống]
-        S1[Tạo embedding cho tin]
-        S2[Parse CV thành<br/>dữ liệu có cấu trúc]
-        S3[Báo recruiter có đơn mới]
-        S4[Chấm điểm CV so với JD<br/>kèm giải thích]
-        S5[Email báo ứng viên<br/>khi đổi trạng thái]
+        S1[Tạo embedding cho tin]:::ai
+        S2[Parse CV thành<br/>dữ liệu có cấu trúc]:::ai
+        S3[Báo recruiter có đơn mới]:::auto
+        S4[Chấm điểm CV so với JD<br/>kèm giải thích]:::ai
+        S5[Email báo ứng viên<br/>khi đổi trạng thái]:::auto
     end
     subgraph C[Ứng viên]
-        C1[Upload CV một lần]
-        C2[Tìm việc bằng câu mô tả<br/>hoặc theo CV của mình]
-        C3[Xin gợi ý sửa CV<br/>cho tin muốn nộp]
-        C4[Nộp đơn, chọn CV]
-        C5[Theo dõi trạng thái đơn]
+        C1[Upload CV một lần]:::human
+        C2[Tìm việc bằng câu mô tả<br/>hoặc theo CV của mình]:::ai
+        C3[Xin gợi ý sửa CV<br/>cho tin muốn nộp]:::ai
+        C4[Nộp đơn, chọn CV]:::human
+        C5[Theo dõi trạng thái đơn]:::human
     end
 
     H1 --> R1 --> R2 --> S1
@@ -201,6 +205,11 @@ flowchart TB
     H2 -- Cần thêm --> R4
     R5 --> S5 -.-> C5
     C4 --> C5
+
+    classDef human fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef auto fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef decision fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
 ### 2.3. So sánh as-is và to-be
@@ -417,25 +426,25 @@ Mermaid không có loại sơ đồ use case riêng; dưới đây dùng flowcha
 
 ```mermaid
 flowchart LR
-    G((Khách))
-    C((Ứng viên))
+    G((Khách)):::actor
+    C((Ứng viên)):::actor
     subgraph SYS[AI Job Platform]
-        UC01([UC-01 Đăng ký])
-        UC02([UC-02 Đăng nhập, đăng xuất])
-        UC04([UC-04 Xem chi tiết tin])
-        UC05([UC-05 Tìm theo từ khoá])
-        UC06([UC-06 Tìm theo ngữ nghĩa])
-        UC07([UC-07 Việc hợp với CV])
-        UC08([UC-08 Quản lý CV])
-        UC09([UC-09 Phân tích lại CV])
-        UC10([UC-10 Gợi ý sửa CV])
-        UC11([UC-11 Nộp đơn])
-        UC12([UC-12 Theo dõi đơn])
-        UC13([UC-13 Rút đơn])
-        US1([UC-S1 Parse CV])
-        US2([UC-S2 Chấm điểm đơn])
+        UC01([UC-01 Đăng ký]):::core
+        UC02([UC-02 Đăng nhập, đăng xuất]):::core
+        UC04([UC-04 Xem chi tiết tin]):::core
+        UC05([UC-05 Tìm theo từ khoá]):::core
+        UC06([UC-06 Tìm theo ngữ nghĩa]):::ai
+        UC07([UC-07 Việc hợp với CV]):::ai
+        UC08([UC-08 Quản lý CV]):::core
+        UC09([UC-09 Phân tích lại CV]):::ai
+        UC10([UC-10 Gợi ý sửa CV]):::ai
+        UC11([UC-11 Nộp đơn]):::core
+        UC12([UC-12 Theo dõi đơn]):::core
+        UC13([UC-13 Rút đơn]):::core
+        US1([UC-S1 Parse CV]):::ai
+        US2([UC-S2 Chấm điểm đơn]):::ai
     end
-    LLM((LLM API))
+    LLM((LLM API)):::ext
 
     G --- UC01 & UC02 & UC04 & UC05
     C --- UC04 & UC05 & UC06 & UC07 & UC08 & UC10 & UC11 & UC12
@@ -446,29 +455,34 @@ flowchart LR
     UC10 -. "extend: trước khi nộp" .-> UC11
     UC13 -. "extend: đơn còn mở" .-> UC12
     UC06 & UC10 & US1 & US2 --- LLM
+
+    classDef actor fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef ext fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
 **Nhà tuyển dụng và admin**
 
 ```mermaid
 flowchart LR
-    R((Nhà tuyển dụng))
-    A((Admin))
+    R((Nhà tuyển dụng)):::actor
+    A((Admin)):::admin
     subgraph SYS[AI Job Platform]
-        UC14([UC-14 Hồ sơ công ty])
-        UC15([UC-15 Quản lý tin])
-        UC16([UC-16 Tin của tôi])
-        UC17([UC-17 Sàng lọc ứng viên bằng điểm AI])
-        UC18([UC-18 Chấm lại đơn])
-        UC19([UC-19 Quản lý người dùng])
-        UC20([UC-20 Gỡ tin vi phạm])
-        UC21([UC-21 Thống kê])
-        US2([UC-S2 Chấm điểm đơn])
-        US3([UC-S3 Embedding tin])
-        US4([UC-S4 Gửi email])
+        UC14([UC-14 Hồ sơ công ty]):::core
+        UC15([UC-15 Quản lý tin]):::core
+        UC16([UC-16 Tin của tôi]):::core
+        UC17([UC-17 Sàng lọc ứng viên bằng điểm AI]):::ai
+        UC18([UC-18 Chấm lại đơn]):::ai
+        UC19([UC-19 Quản lý người dùng]):::admin
+        UC20([UC-20 Gỡ tin vi phạm]):::admin
+        UC21([UC-21 Thống kê]):::admin
+        US2([UC-S2 Chấm điểm đơn]):::ai
+        US3([UC-S3 Embedding tin]):::ai
+        US4([UC-S4 Gửi email]):::core
     end
-    LLM((LLM API))
-    MAIL((Dịch vụ email))
+    LLM((LLM API)):::ext
+    MAIL((Dịch vụ email)):::ext
 
     R --- UC14 & UC15 & UC16 & UC17
     A --- UC19 & UC20 & UC21
@@ -478,26 +492,38 @@ flowchart LR
     UC17 -. "include: khi đổi trạng thái" .-> US4
     US2 & US3 --- LLM
     US4 --- MAIL
+
+    classDef actor fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef admin fill:#fce7f3,stroke:#db2777,color:#831843
+    classDef ext fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
 **Việc chạy nền của hệ thống**
 
 ```mermaid
 flowchart LR
-    T((Hệ thống<br/>worker, lịch định kỳ))
+    T((Hệ thống<br/>worker, lịch định kỳ)):::actor
     subgraph SYS[AI Job Platform]
-        US1([UC-S1 Parse CV])
-        US2([UC-S2 Chấm điểm đơn])
-        US3([UC-S3 Embedding tin])
-        US4([UC-S4 Gửi email])
-        US5([UC-S5 Dọn tác vụ kẹt])
+        US1([UC-S1 Parse CV]):::ai
+        US2([UC-S2 Chấm điểm đơn]):::ai
+        US3([UC-S3 Embedding tin]):::ai
+        US4([UC-S4 Gửi email]):::core
+        US5([UC-S5 Dọn tác vụ kẹt]):::maint
     end
-    LLM((LLM API))
-    MAIL((Dịch vụ email))
+    LLM((LLM API)):::ext
+    MAIL((Dịch vụ email)):::ext
     T --- US1 & US2 & US3 & US4 & US5
     US5 -. "chạy lại" .-> US1 & US2 & US3
     US1 & US2 & US3 --- LLM
     US4 --- MAIL
+
+    classDef actor fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef core fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ai fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef maint fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef ext fill:#fef3c7,stroke:#d97706,color:#78350f
 ```
 
 ### 4.4. Đặc tả UC-11: Nộp đơn
@@ -645,6 +671,15 @@ stateDiagram-v2
         DangNhan --> HetHan: Qua hết ngày deadline
         HetHan --> DangNhan: Sửa deadline sang ngày sau
     }
+
+    classDef draft fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef active fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef warn fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef closed fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    class DRAFT draft
+    class DangNhan active
+    class HetHan warn
+    class CLOSED closed
 ```
 
 | Từ | Sang | Ai | Điều kiện | Việc đi kèm |
@@ -677,6 +712,17 @@ stateDiagram-v2
     HIRED --> [*]
     REJECTED --> [*]
     WITHDRAWN --> [*]
+
+    classDef pending fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef progress fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef shortlist fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    class SUBMITTED pending
+    class REVIEWING progress
+    class SHORTLISTED shortlist
+    class HIRED ok
+    class REJECTED,WITHDRAWN stop
 ```
 
 | Từ | Sang | Ai | Điều kiện | Việc đi kèm |
@@ -714,6 +760,15 @@ stateDiagram-v2
     FAILED --> PENDING: Người dùng bấm thử lại / CV được parse lại
     DONE --> PENDING: Chấm lại sau khi sửa JD
     DONE --> [*]
+
+    classDef pending fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef running fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef fail fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    class PENDING pending
+    class PROCESSING running
+    class DONE ok
+    class FAILED fail
 ```
 
 | Từ | Sang | Ai / sự kiện | Điều kiện | Ghi chú |
