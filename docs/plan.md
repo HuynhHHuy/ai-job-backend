@@ -147,7 +147,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
-| S4-01 | Interface `AiProvider`, `FakeAiProvider` (các chế độ: chuẩn, chậm, lỗi, sai schema) | BE | NFR-14 | 2 | |
+| S4-01 | ~~Interface `AiProvider`, `FakeAiProvider` (các chế độ: chuẩn, chậm, lỗi, sai schema)~~ **Xong 20/12** | BE | NFR-14 | 2 | |
 | S4-02 | `GeminiProvider` (structured output), prompt có version | BE | NFR-14 | 2.5 | S4-01 |
 | S4-03 | `AiService`: che email/SĐT, cache `ai_cache`, ghi `ai_calls`, giới hạn cứng mỗi ngày (`AI_DAILY_LIMIT`) | BE | NFR-11, NFR-17 | 2.5 | S4-01 |
 | S4-04 | Trích text từ PDF; phát hiện PDF dạng ảnh; regex trích email/SĐT | BE | AI-01 AC1, AC2 | 1.5 | |
