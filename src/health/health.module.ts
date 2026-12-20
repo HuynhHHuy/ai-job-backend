@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { RedisModule } from '../redis/redis.module.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { HealthController } from './health.controller.js';
 
 @Module({
@@ -10,6 +11,7 @@ import { HealthController } from './health.controller.js';
     TerminusModule.forRoot({ errorLogStyle: 'json' }),
     PrismaModule,
     RedisModule,
+    StorageModule,
   ],
   controllers: [HealthController],
 })
