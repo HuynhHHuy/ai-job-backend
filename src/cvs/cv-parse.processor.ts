@@ -1,0 +1,147 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
+import { UnrecoverableError, type Job } from 'bullmq';
+import { AiProviderError } from '../ai/ai-provider.interface.js';
+import { AiService } from '../ai/ai.service.js';
+import {
+  buildCvParsePrompt,
+  CV_PARSE_JSON_SCHEMA,
+  CV_PARSE_PROMPT_VERSION,
+  CV_PARSE_SYSTEM_INSTRUCTION,
+  cvParseLlmOutputSchema,
+  type CvParseLlmOutput,
+} from '../ai/prompts/cv-parse.prompt.js';
+import { QUEUE_NAMES } from '../queue/queue.constants.js';
+import { StorageService } from '../storage/storage.service.js';
+import type { ParsedCv } from './cv.schemas.js';
+import { CvsRepository } from './cvs.repository.js';
+import { extractPdfText } from './pdf-text.extractor.js';
+
+export interface CvParseJobData {
+  cvId: string;
+  force?: boolean;
+}
+
+const GENERIC_PARSE_ERROR_VI =
+  'Không thể phân tích CV lúc này. Bạn có thể thử phân tích lại.';
+
+/** Builds PII-free embedding text from parsed CV fields (erd.md section 5). */
+export function buildCvEmbeddingText(parsed: CvParseLlmOutput): string {
+  const parts: string[] = [];
+  if (parsed.summary) {
+    parts.push(parsed.summary);
+  }
+  if (parsed.skills.length > 0) {
+    parts.push(`Skills: ${parsed.skills.join(', ')}`);
+  }
+  for (const exp of parsed.experiences) {
+    const line = [exp.title, exp.company, exp.description]
+      .filter(Boolean)
+      .join(' - ');
+    if (line) {
+      parts.push(line);
+    }
+  }
+  return parts.join('\n').trim() || 'Resume';
+}
+
+/**
+ * BullMQ worker processor for `cv-parse` (S4-05, AI-01, ADR-013).
+ * Downloads PDF, extracts text + regex contacts, calls AiService for structured
+ * parsing + embedding, and updates `cvs` atomically.
+ */
+@Processor(QUEUE_NAMES.CV_PARSE)
+export class CvParseProcessor extends WorkerHost {
+  private readonly logger = new Logger(CvParseProcessor.name);
+
+  constructor(
+    private readonly cvs: CvsRepository,
+    private readonly storage: StorageService,
+    private readonly ai: AiService,
+  ) {
+    super();
+  }
+
+  async process(job: Job<CvParseJobData>): Promise<void> {
+    const claimed = await this.cvs.claimForParsing(job.data.cvId);
+    if (!claimed) {
+      this.logger.debug(
+        { cvId: job.data.cvId },
+        'Skipping cv-parse: CV missing, hidden, or not PENDING',
+      );
+      return;
+    }
+
+    try {
+      const buffer = await this.storage.getObject(claimed.fileKey);
+      const extracted = await extractPdfText(buffer);
+      if (!extracted.ok) {
+        await this.cvs.markParseFailed(
+          claimed.id,
+          extracted.code,
+          extracted.message,
+        );
+        return;
+      }
+
+      const { data: llmParsed } = await this.ai.runStructured({
+        task: 'PARSE_CV',
+        prompt: buildCvParsePrompt(extracted.text),
+        systemInstruction: CV_PARSE_SYSTEM_INSTRUCTION,
+        schema: cvParseLlmOutputSchema,
+        responseJsonSchema: CV_PARSE_JSON_SCHEMA,
+        promptVersion: CV_PARSE_PROMPT_VERSION,
+        inputHash: claimed.fileSha256,
+        userId: claimed.candidateId,
+        bypassCache: Boolean(job.data.force),
+      });
+
+      const mergedParsed: ParsedCv = {
+        ...llmParsed,
+        email: extracted.contact.email,
+        phone: extracted.contact.phone,
+      };
+
+      const embeddingText = buildCvEmbeddingText(llmParsed);
+      const embedded = await this.ai.embed({
+        text: embeddingText,
+        userId: claimed.candidateId,
+        bypassCache: Boolean(job.data.force),
+      });
+
+      await this.cvs.markParseDone({
+        id: claimed.id,
+        rawText: extracted.text,
+        parsed: mergedParsed,
+        embedding: embedded.vector,
+        embeddingModel: embedded.model,
+      });
+    } catch (error) {
+      const maxAttempts = job.opts?.attempts ?? 1;
+      const isFinalAttempt = job.attemptsMade + 1 >= maxAttempts;
+      const isRetryable =
+        !(error instanceof AiProviderError) || error.retryable;
+
+      if (isRetryable && !isFinalAttempt) {
+        await this.cvs.resetToPendingForRetry(claimed.id);
+        throw error;
+      }
+
+      this.logger.warn(
+        { err: error, cvId: claimed.id, attemptsMade: job.attemptsMade },
+        'CV parse failed permanently',
+      );
+      await this.cvs.markParseFailed(
+        claimed.id,
+        'AI_FAILED',
+        GENERIC_PARSE_ERROR_VI,
+      );
+      if (!isRetryable) {
+        throw new UnrecoverableError(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      throw error;
+    }
+  }
+}
