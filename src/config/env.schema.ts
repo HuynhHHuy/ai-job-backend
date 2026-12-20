@@ -68,6 +68,12 @@ export const envSchema = z.object({
     .string()
     .min(1)
     .default('AI Job Platform <no-reply@aijob.local>'),
+  // AI provider selection and deterministic fake modes for dev/test (S4-01, NFR-14).
+  AI_PROVIDER: z.enum(['fake', 'gemini']).default('fake'),
+  FAKE_AI_MODE: z
+    .enum(['normal', 'slow', 'error', 'invalid_schema'])
+    .default('normal'),
+  FAKE_AI_DELAY_MS: z.coerce.number().int().min(0).max(30_000).default(1_500),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -25,6 +25,9 @@ describe('envSchema', () => {
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: 1025,
       MAIL_FROM: 'AI Job Platform <no-reply@aijob.local>',
+      AI_PROVIDER: 'fake',
+      FAKE_AI_MODE: 'normal',
+      FAKE_AI_DELAY_MS: 1_500,
     });
   });
 
@@ -74,6 +77,8 @@ describe('envSchema', () => {
     ['S3_ENDPOINT', 'not-a-url'],
     ['S3_FORCE_PATH_STYLE', 'yes'],
     ['RUN_WORKER_IN_API', 'yes'],
+    ['AI_PROVIDER', 'openai'],
+    ['FAKE_AI_MODE', 'broken'],
   ])('rejects %s=%s', (key, value) => {
     expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(
       false,
