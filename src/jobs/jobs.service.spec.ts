@@ -72,6 +72,8 @@ describe('createJobSchema (JOB-02)', () => {
 describe('JobsService', () => {
   let jobsRepo: {
     findByIdForCompany: ReturnType<typeof vi.fn>;
+    findByCompany: ReturnType<typeof vi.fn>;
+    getApplicationCounts: ReturnType<typeof vi.fn>;
     findPublicById: ReturnType<typeof vi.fn>;
     hasCandidateApplied: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
@@ -88,6 +90,8 @@ describe('JobsService', () => {
   beforeEach(() => {
     jobsRepo = {
       findByIdForCompany: vi.fn(),
+      findByCompany: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+      getApplicationCounts: vi.fn().mockResolvedValue(new Map()),
       findPublicById: vi.fn(),
       hasCandidateApplied: vi.fn().mockResolvedValue(false),
       create: vi.fn(),
@@ -549,6 +553,54 @@ describe('JobsService', () => {
       });
       const expired = await service.getPublicJob(JOB_ID);
       expect(expired.isAcceptingApplications).toBe(false);
+    });
+  });
+
+  describe('listMyJobs (JOB-04)', () => {
+    it('returns an empty list when recruiter has no company yet', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue(null);
+
+      const res = await service.listMyJobs(USER_ID, {});
+      expect(res).toEqual({
+        data: [],
+        meta: { page: 1, pageSize: 20, total: 0 },
+      });
+      expect(jobsRepo.findByCompany).not.toHaveBeenCalled();
+    });
+
+    it('attaches total/new application counts and isExpired flag', async () => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      const expiredOpenJob = makeJobRow({
+        status: 'OPEN',
+        deadline: parseDateOnly(PAST_DEADLINE),
+      });
+      jobsRepo.findByCompany.mockResolvedValue({
+        rows: [expiredOpenJob],
+        total: 1,
+      });
+      jobsRepo.getApplicationCounts.mockResolvedValue(
+        new Map([
+          [
+            JOB_ID,
+            {
+              applicationCount: 5,
+              newApplicationCount: 2,
+              scoredApplicationCount: 3,
+            },
+          ],
+        ]),
+      );
+
+      const res = await service.listMyJobs(USER_ID, {
+        status: 'OPEN',
+        page: 1,
+        pageSize: 10,
+      });
+
+      expect(res.meta).toEqual({ page: 1, pageSize: 10, total: 1 });
+      expect(res.data[0]?.isExpired).toBe(true);
+      expect(res.data[0]?.applicationCount).toBe(5);
+      expect(res.data[0]?.newApplicationCount).toBe(2);
     });
   });
 });

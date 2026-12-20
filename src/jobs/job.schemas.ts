@@ -120,6 +120,41 @@ export type RecruiterJobDetailResponse = z.infer<
   typeof recruiterJobDetailSchema
 >;
 
+const optionalQueryInt = (min: number, max: number) =>
+  z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number().int().min(min).max(max).optional(),
+  );
+
+/** Query parameters of `GET /me/jobs` (JOB-04, api-spec.md section 3.4). */
+export const myJobsQuerySchema = z
+  .strictObject({
+    page: optionalQueryInt(1, 10_000),
+    pageSize: optionalQueryInt(1, 100),
+    status: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      jobStatusSchema.optional(),
+    ),
+  })
+  .meta({ id: 'MyJobsQuery' });
+
+export type MyJobsQuery = z.infer<typeof myJobsQuerySchema>;
+
+export const recruiterJobListResponseSchema = z
+  .object({
+    data: z.array(recruiterJobSchema),
+    meta: z.object({
+      page: z.number().int().min(1),
+      pageSize: z.number().int().min(1),
+      total: z.number().int().min(0),
+    }),
+  })
+  .meta({ id: 'RecruiterJobListResponse' });
+
+export type RecruiterJobListResponse = z.infer<
+  typeof recruiterJobListResponseSchema
+>;
+
 /** The columns `toRecruiterJobResponse` reads. */
 export interface JobRow {
   id: string;
