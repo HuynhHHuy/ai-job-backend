@@ -28,6 +28,8 @@ describe('envSchema', () => {
       AI_PROVIDER: 'fake',
       FAKE_AI_MODE: 'normal',
       FAKE_AI_DELAY_MS: 1_500,
+      GEMINI_MODEL: 'gemini-2.5-flash',
+      GEMINI_EMBED_MODEL: 'gemini-embedding-001',
     });
   });
 
@@ -78,6 +80,7 @@ describe('envSchema', () => {
     ['S3_FORCE_PATH_STYLE', 'yes'],
     ['RUN_WORKER_IN_API', 'yes'],
     ['AI_PROVIDER', 'openai'],
+    ['AI_PROVIDER', 'gemini'],
     ['FAKE_AI_MODE', 'broken'],
   ])('rejects %s=%s', (key, value) => {
     expect(envSchema.safeParse({ ...required, [key]: value }).success).toBe(

@@ -74,6 +74,18 @@ export const envSchema = z.object({
     .enum(['normal', 'slow', 'error', 'invalid_schema'])
     .default('normal'),
   FAKE_AI_DELAY_MS: z.coerce.number().int().min(0).max(30_000).default(1_500),
+  // Gemini API settings (required only when AI_PROVIDER=gemini, S4-02).
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+  GEMINI_EMBED_MODEL: z.string().min(1).default('gemini-embedding-001'),
+}).superRefine((env, ctx) => {
+  if (env.AI_PROVIDER === 'gemini' && !env.GEMINI_API_KEY?.trim()) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['GEMINI_API_KEY'],
+      message: 'Bắt buộc khi AI_PROVIDER=gemini',
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;
