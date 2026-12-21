@@ -12,9 +12,12 @@ import {
   MAX_JOB_RESCORE_ALL_PER_DAY,
   MAX_SINGLE_RESCORE_PER_DAY,
   toCandidateApplicationResponse,
+  toRecruiterApplicationItem,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
+  type JobApplicationsQuery,
   type MyApplicationsQuery,
+  type RecruiterApplicationListResponse,
   type RescoreApplicationResponse,
   type RescoreJobApplicationsResponse,
   type SubmitApplicationBody,
@@ -132,6 +135,35 @@ export class ApplicationsService {
     }
 
     return toCandidateApplicationResponse(result.application);
+  }
+
+  /** APP-04 / UC-17: lists applications for a recruiter-owned job, ranked by AI match score. */
+  async listJobApplications(
+    recruiterId: string,
+    jobId: string,
+    query: JobApplicationsQuery,
+  ): Promise<RecruiterApplicationListResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company || !(await this.applications.ownsJob(jobId, company.id))) {
+      throw ApplicationsErrors.jobNotFound();
+    }
+
+    const page = query.page ?? DEFAULT_PAGE;
+    const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
+
+    const { rows, total } = await this.applications.findByJobForRecruiter({
+      jobId,
+      status: query.status,
+      minScore: query.minScore,
+      maxScore: query.maxScore,
+      page,
+      pageSize,
+    });
+
+    return {
+      data: rows.map(toRecruiterApplicationItem),
+      meta: { page, pageSize, total },
+    };
   }
 
   /**

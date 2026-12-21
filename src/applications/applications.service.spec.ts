@@ -6,8 +6,11 @@ import type { CompaniesRepository } from '../companies/companies.repository.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
+  jobApplicationsQuerySchema,
   toCandidateApplicationResponse,
+  toRecruiterApplicationItem,
   type CandidateApplicationRow,
+  type RecruiterApplicationItemRow,
 } from './application.schemas.js';
 import type {
   ApplicationsRepository,
@@ -63,6 +66,8 @@ function makeService() {
     ownsJob: vi.fn<ApplicationsRepository['ownsJob']>(),
     resetJobApplicationsForRescore:
       vi.fn<ApplicationsRepository['resetJobApplicationsForRescore']>(),
+    findByJobForRecruiter:
+      vi.fn<ApplicationsRepository['findByJobForRecruiter']>(),
   };
   const companies = {
     findByOwnerId: vi.fn<CompaniesRepository['findByOwnerId']>(),
@@ -482,6 +487,142 @@ describe('ApplicationsService', () => {
         code: 'RESCORE_ALL_LIMIT_REACHED',
       });
       expect(redis.decr).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('listJobApplications (S5-04)', () => {
+    function makeRecruiterRow(
+      overrides: Partial<RecruiterApplicationItemRow> = {},
+    ): RecruiterApplicationItemRow {
+      return {
+        id: APP_ID,
+        status: 'SUBMITTED',
+        aiStatus: 'DONE',
+        aiError: null,
+        aiErrorCode: null,
+        matchScore: 84,
+        matchResult: { summary: 'Phù hợp tốt với yêu cầu NestJS' },
+        createdAt: new Date('2026-12-18T05:00:00.000Z'),
+        candidate: { id: CANDIDATE_ID, fullName: 'Nguyễn Văn A' },
+        ...overrides,
+      };
+    }
+
+    it('throws 404 JOB_NOT_FOUND when recruiter does not own the job', async () => {
+      const { service, companies, repo } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(false);
+
+      await expect(
+        service.listJobApplications(RECRUITER_ID, JOB_ID, {}),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'JOB_NOT_FOUND',
+      });
+    });
+
+    it('forwards filters, defaults pagination, and maps recruiter item fields', async () => {
+      const { service, companies, repo } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(true);
+      repo.findByJobForRecruiter.mockResolvedValue({
+        rows: [
+          makeRecruiterRow(),
+          makeRecruiterRow({
+            id: '01955555-5555-7555-8555-555555555599',
+            aiStatus: 'FAILED',
+            aiErrorCode: 'AI_CV_NOT_PARSED',
+            aiError: 'CV chưa trích xuất được',
+            matchScore: null,
+            matchResult: null,
+          }),
+        ],
+        total: 2,
+      });
+
+      const res = await service.listJobApplications(RECRUITER_ID, JOB_ID, {
+        status: 'SUBMITTED',
+        minScore: 50,
+        maxScore: 95,
+      });
+
+      expect(repo.findByJobForRecruiter).toHaveBeenCalledWith({
+        jobId: JOB_ID,
+        status: 'SUBMITTED',
+        minScore: 50,
+        maxScore: 95,
+        page: 1,
+        pageSize: 20,
+      });
+      expect(res.meta).toEqual({ page: 1, pageSize: 20, total: 2 });
+      expect(res.data[0]).toEqual({
+        id: APP_ID,
+        candidate: { id: CANDIDATE_ID, fullName: 'Nguyễn Văn A' },
+        status: 'SUBMITTED',
+        aiStatus: 'DONE',
+        aiError: null,
+        matchScore: 84,
+        summary: 'Phù hợp tốt với yêu cầu NestJS',
+        createdAt: '2026-12-18T05:00:00.000Z',
+      });
+      expect(res.data[1]?.aiError).toEqual({
+        code: 'AI_CV_NOT_PARSED',
+        message: 'CV chưa trích xuất được',
+      });
+      expect(res.data[1]?.summary).toBeNull();
+    });
+
+    it('validates jobApplicationsQuerySchema (minScore <= maxScore and blank strings)', () => {
+      expect(
+        jobApplicationsQuerySchema.safeParse({
+          status: '',
+          minScore: ' ',
+          maxScore: '  ',
+          page: '',
+          pageSize: '',
+        }),
+      ).toEqual({
+        success: true,
+        data: {
+          status: undefined,
+          minScore: undefined,
+          maxScore: undefined,
+          page: undefined,
+          pageSize: undefined,
+        },
+      });
+
+      expect(
+        jobApplicationsQuerySchema.safeParse({ minScore: 80, maxScore: 60 })
+          .success,
+      ).toBe(false);
+
+      const ok = jobApplicationsQuerySchema.safeParse({
+        minScore: '50',
+        maxScore: '50',
+        page: '2',
+        pageSize: '50',
+      });
+      expect(ok.success).toBe(true);
+
+      const item = toRecruiterApplicationItem(
+        makeRecruiterRow({
+          aiStatus: 'DONE',
+          aiErrorCode: 'AI_FAILED',
+          aiError: 'stale error',
+        }),
+      );
+      expect(item.aiError).toBeNull();
+
+      const nonDoneWithStale = toRecruiterApplicationItem(
+        makeRecruiterRow({
+          aiStatus: 'PENDING',
+          matchScore: 88,
+          matchResult: { summary: 'stale summary' },
+        }),
+      );
+      expect(nonDoneWithStale.matchScore).toBeNull();
+      expect(nonDoneWithStale.summary).toBeNull();
     });
   });
 });

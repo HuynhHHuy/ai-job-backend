@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  aiErrorCodeSchema,
+  aiErrorSchema,
+  aiStatusSchema,
+} from '../cvs/cv.schemas.js';
 import type { AiStatus, ApplicationStatus } from '../generated/prisma/enums.js';
 
 export const applicationStatusSchema = z.enum([
@@ -76,7 +81,7 @@ export type SubmitApplicationBody = z.infer<typeof submitApplicationBodySchema>;
 
 const optionalQueryInt = (min: number, max: number) =>
   z.preprocess(
-    (value) => (value === '' ? undefined : value),
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.coerce.number().int().min(min).max(max).optional(),
   );
 
@@ -117,6 +122,119 @@ export const rescoreJobApplicationsResponseSchema = z
 export type RescoreJobApplicationsResponse = z.infer<
   typeof rescoreJobApplicationsResponseSchema
 >;
+
+/** `RecruiterApplicationItem` of api-spec.md section 3.7 (APP-04 AC1). */
+export const recruiterApplicationItemSchema = z
+  .object({
+    id: z.uuid(),
+    candidate: z.object({
+      id: z.uuid(),
+      fullName: z.string(),
+    }),
+    status: applicationStatusSchema,
+    aiStatus: aiStatusSchema,
+    aiError: aiErrorSchema.nullable(),
+    matchScore: z.number().int().min(0).max(100).nullable(),
+    summary: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'RecruiterApplicationItem' });
+
+export type RecruiterApplicationItemResponse = z.infer<
+  typeof recruiterApplicationItemSchema
+>;
+
+export const recruiterApplicationListResponseSchema = z
+  .object({
+    data: z.array(recruiterApplicationItemSchema),
+    meta: z.object({
+      page: z.number().int().min(1),
+      pageSize: z.number().int().min(1),
+      total: z.number().int().min(0),
+    }),
+  })
+  .meta({ id: 'RecruiterApplicationListResponse' });
+
+export type RecruiterApplicationListResponse = z.infer<
+  typeof recruiterApplicationListResponseSchema
+>;
+
+/** Query of `GET /jobs/:jobId/applications` (APP-04). */
+export const jobApplicationsQuerySchema = z
+  .strictObject({
+    status: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      applicationStatusSchema.optional(),
+    ),
+    minScore: optionalQueryInt(0, 100),
+    maxScore: optionalQueryInt(0, 100),
+    page: optionalQueryInt(1, 10_000),
+    pageSize: optionalQueryInt(1, 100),
+  })
+  .refine(
+    (q) =>
+      q.minScore === undefined ||
+      q.maxScore === undefined ||
+      q.minScore <= q.maxScore,
+    {
+      message: 'minScore phải nhỏ hơn hoặc bằng maxScore',
+      path: ['minScore'],
+    },
+  )
+  .meta({ id: 'JobApplicationsQuery' });
+
+export type JobApplicationsQuery = z.infer<typeof jobApplicationsQuerySchema>;
+
+export interface RecruiterApplicationItemRow {
+  id: string;
+  status: ApplicationStatus;
+  aiStatus: AiStatus;
+  aiError: string | null;
+  aiErrorCode: string | null;
+  matchScore: number | null;
+  matchResult: unknown;
+  createdAt: Date;
+  candidate: {
+    id: string;
+    fullName: string;
+  };
+}
+
+export function toRecruiterApplicationItem(
+  row: RecruiterApplicationItemRow,
+): RecruiterApplicationItemResponse {
+  const parsedErrorCode =
+    row.aiStatus === 'FAILED' && row.aiError
+      ? aiErrorCodeSchema.safeParse(row.aiErrorCode)
+      : null;
+  const aiError =
+    parsedErrorCode?.success && row.aiError
+      ? { code: parsedErrorCode.data, message: row.aiError }
+      : null;
+
+  const isDone = row.aiStatus === 'DONE';
+  const summary =
+    isDone &&
+    row.matchResult &&
+    typeof row.matchResult === 'object' &&
+    typeof (row.matchResult as Record<string, unknown>).summary === 'string'
+      ? ((row.matchResult as Record<string, unknown>).summary as string)
+      : null;
+
+  return {
+    id: row.id,
+    candidate: {
+      id: row.candidate.id,
+      fullName: row.candidate.fullName,
+    },
+    status: row.status,
+    aiStatus: row.aiStatus,
+    aiError,
+    matchScore: isDone ? row.matchScore : null,
+    summary,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
 
 export interface CandidateApplicationRow {
   id: string;
