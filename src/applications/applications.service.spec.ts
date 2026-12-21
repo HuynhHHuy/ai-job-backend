@@ -1,6 +1,8 @@
 import type { Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../common/errors/app-error.js';
+import type { CompaniesRepository } from '../companies/companies.repository.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
@@ -17,6 +19,8 @@ const JOB_ID = '01955555-5555-7555-8555-555555555501';
 const CV_ID = '01955555-5555-7555-8555-555555555502';
 const CANDIDATE_ID = '01955555-5555-7555-8555-555555555503';
 const APP_ID = '01955555-5555-7555-8555-555555555504';
+const RECRUITER_ID = '01955555-5555-7555-8555-555555555505';
+const COMPANY_ID = '01955555-5555-7555-8555-555555555506';
 
 const OPEN_JOB: ApplyJobRow = {
   id: JOB_ID,
@@ -52,6 +56,16 @@ function makeService() {
     createWithHistory: vi.fn<ApplicationsRepository['createWithHistory']>(),
     findByCandidate: vi.fn<ApplicationsRepository['findByCandidate']>(),
     withdrawForCandidate: vi.fn<ApplicationsRepository['withdrawForCandidate']>(),
+    findAiStatusForCompany:
+      vi.fn<ApplicationsRepository['findAiStatusForCompany']>(),
+    resetSingleForRescore:
+      vi.fn<ApplicationsRepository['resetSingleForRescore']>(),
+    ownsJob: vi.fn<ApplicationsRepository['ownsJob']>(),
+    resetJobApplicationsForRescore:
+      vi.fn<ApplicationsRepository['resetJobApplicationsForRescore']>(),
+  };
+  const companies = {
+    findByOwnerId: vi.fn<CompaniesRepository['findByOwnerId']>(),
   };
   const notifications = {
     enqueueApplicationSubmitted: vi
@@ -60,16 +74,26 @@ function makeService() {
   };
   const scoreQueue = {
     add: vi.fn().mockResolvedValue(undefined),
+    addBulk: vi.fn().mockResolvedValue(undefined),
+  };
+  const redis = {
+    incr: vi.fn().mockResolvedValue(1),
+    expire: vi.fn().mockResolvedValue(1),
+    decr: vi.fn().mockResolvedValue(0),
   };
   return {
     service: new ApplicationsService(
       repo as unknown as ApplicationsRepository,
+      companies as unknown as CompaniesRepository,
       notifications as unknown as NotificationsService,
       scoreQueue as unknown as Queue<ApplicationScoreJobData>,
+      redis as unknown as Redis,
     ),
     repo,
+    companies,
     notifications,
     scoreQueue,
+    redis,
   };
 }
 
@@ -259,5 +283,205 @@ describe('ApplicationsService', () => {
     });
     expect('summary' in rejectedScored).toBe(false);
     expect('matchScore' in rejectedScored).toBe(false);
+  });
+
+  describe('rescoreApplication (S5-03)', () => {
+    it('throws 404 when recruiter has no company or does not own the application', async () => {
+      const { service, companies, repo } = makeService();
+      companies.findByOwnerId.mockResolvedValueOnce(null);
+
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'APPLICATION_NOT_FOUND',
+      });
+
+      companies.findByOwnerId.mockResolvedValueOnce({ id: COMPANY_ID } as never);
+      repo.findAiStatusForCompany.mockResolvedValueOnce(null);
+
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'APPLICATION_NOT_FOUND',
+      });
+    });
+
+    it('throws 422 AI_TASK_IN_PROGRESS without incrementing rate limit when PENDING/PROCESSING', async () => {
+      const { service, companies, repo, redis } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.findAiStatusForCompany.mockResolvedValue({
+        id: APP_ID,
+        aiStatus: 'PROCESSING',
+      });
+
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 422,
+        code: 'AI_TASK_IN_PROGRESS',
+      });
+      expect(redis.incr).not.toHaveBeenCalled();
+    });
+
+    it('resets DONE/FAILED application to PENDING and enqueues force score job', async () => {
+      const { service, companies, repo, scoreQueue, redis } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.findAiStatusForCompany.mockResolvedValue({
+        id: APP_ID,
+        aiStatus: 'DONE',
+      });
+      repo.resetSingleForRescore.mockResolvedValue(true);
+
+      const res = await service.rescoreApplication(RECRUITER_ID, APP_ID);
+
+      expect(res).toEqual({ id: APP_ID, aiStatus: 'PENDING' });
+      expect(redis.expire).toHaveBeenCalledTimes(1);
+      expect(scoreQueue.add).toHaveBeenCalledWith(
+        'score-application',
+        { applicationId: APP_ID, force: true },
+        expect.objectContaining({ jobId: expect.stringContaining(`score-${APP_ID}-re-`) }),
+      );
+    });
+
+    it('throws 429 RESCORE_LIMIT_REACHED and refunds counter above 3/day', async () => {
+      const { service, companies, repo, redis } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.findAiStatusForCompany.mockResolvedValue({
+        id: APP_ID,
+        aiStatus: 'FAILED',
+      });
+      redis.incr.mockResolvedValue(4);
+
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 429,
+        code: 'RESCORE_LIMIT_REACHED',
+      });
+      expect(redis.decr).toHaveBeenCalledTimes(1);
+      expect(repo.resetSingleForRescore).not.toHaveBeenCalled();
+    });
+
+    it('refunds counter and throws 422 if concurrent request claimed rescore first', async () => {
+      const { service, companies, repo, redis } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.findAiStatusForCompany.mockResolvedValue({
+        id: APP_ID,
+        aiStatus: 'DONE',
+      });
+      repo.resetSingleForRescore.mockResolvedValue(false);
+
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 422,
+        code: 'AI_TASK_IN_PROGRESS',
+      });
+      expect(redis.decr).toHaveBeenCalledTimes(1);
+    });
+    it('allows the 3rd rescore of the day and refunds quota on DB error', async () => {
+      const { service, companies, repo, redis } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.findAiStatusForCompany.mockResolvedValue({
+        id: APP_ID,
+        aiStatus: 'DONE',
+      });
+      redis.incr.mockResolvedValueOnce(3);
+      repo.resetSingleForRescore.mockResolvedValueOnce(true);
+
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).resolves.toEqual({ id: APP_ID, aiStatus: 'PENDING' });
+
+      redis.incr.mockResolvedValueOnce(1);
+      repo.resetSingleForRescore.mockRejectedValueOnce(new Error('DB blip'));
+      await expect(
+        service.rescoreApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toThrow('DB blip');
+      expect(redis.decr).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('rescoreJobApplications (S5-03)', () => {
+    it('throws 404 JOB_NOT_FOUND when recruiter does not own job', async () => {
+      const { service, companies, repo } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(false);
+
+      await expect(
+        service.rescoreJobApplications(RECRUITER_ID, JOB_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'JOB_NOT_FOUND',
+      });
+    });
+
+    it('bulk-enqueues eligible applications at low priority and returns queuedCount', async () => {
+      const { service, companies, repo, scoreQueue } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(true);
+      repo.resetJobApplicationsForRescore.mockResolvedValue([
+        APP_ID,
+        '01955555-5555-7555-8555-555555555599',
+      ]);
+
+      const res = await service.rescoreJobApplications(RECRUITER_ID, JOB_ID);
+
+      expect(res).toEqual({ queuedCount: 2 });
+      expect(scoreQueue.addBulk).toHaveBeenCalledTimes(1);
+      expect(scoreQueue.addBulk).toHaveBeenCalledWith([
+        expect.objectContaining({
+          name: 'score-application',
+          data: { applicationId: APP_ID, force: true },
+          opts: expect.objectContaining({ priority: 10 }),
+        }),
+        expect.objectContaining({
+          name: 'score-application',
+          data: {
+            applicationId: '01955555-5555-7555-8555-555555555599',
+            force: true,
+          },
+          opts: expect.objectContaining({ priority: 10 }),
+        }),
+      ]);
+    });
+
+    it('refunds daily quota when 0 applications are eligible or DB fails', async () => {
+      const { service, companies, repo, redis, scoreQueue } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(true);
+      repo.resetJobApplicationsForRescore.mockResolvedValueOnce([]);
+
+      const res = await service.rescoreJobApplications(RECRUITER_ID, JOB_ID);
+
+      expect(res).toEqual({ queuedCount: 0 });
+      expect(redis.decr).toHaveBeenCalledTimes(1);
+      expect(scoreQueue.addBulk).not.toHaveBeenCalled();
+
+      repo.resetJobApplicationsForRescore.mockRejectedValueOnce(
+        new Error('DB timeout'),
+      );
+      await expect(
+        service.rescoreJobApplications(RECRUITER_ID, JOB_ID),
+      ).rejects.toThrow('DB timeout');
+      expect(redis.decr).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws 429 RESCORE_ALL_LIMIT_REACHED above 1/day per job', async () => {
+      const { service, companies, repo, redis } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(true);
+      redis.incr.mockResolvedValue(2);
+
+      await expect(
+        service.rescoreJobApplications(RECRUITER_ID, JOB_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 429,
+        code: 'RESCORE_ALL_LIMIT_REACHED',
+      });
+      expect(redis.decr).toHaveBeenCalledTimes(1);
+    });
   });
 });

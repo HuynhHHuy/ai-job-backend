@@ -1,15 +1,22 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
 import { formatDateOnly, todayVn } from '../common/date-vn.js';
+import { CompaniesRepository } from '../companies/companies.repository.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
+import { REDIS } from '../redis/redis.module.js';
 import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
+  MAX_JOB_RESCORE_ALL_PER_DAY,
+  MAX_SINGLE_RESCORE_PER_DAY,
   toCandidateApplicationResponse,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
   type MyApplicationsQuery,
+  type RescoreApplicationResponse,
+  type RescoreJobApplicationsResponse,
   type SubmitApplicationBody,
 } from './application.schemas.js';
 import { ApplicationsErrors } from './applications.errors.js';
@@ -17,9 +24,11 @@ import { ApplicationsRepository } from './applications.repository.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 20;
+const BATCH_RESCORE_LOW_PRIORITY = 10;
+const BATCH_ENQUEUE_CHUNK_SIZE = 100;
 
 /**
- * Candidate application workflows: submit, list, and withdraw (APP-01..03).
+ * Candidate & recruiter application workflows (APP-01..06, AI-02 AC3, JOB-03 AC6).
  * Throws `AppError`; knows nothing of HTTP.
  */
 @Injectable()
@@ -28,9 +37,11 @@ export class ApplicationsService {
 
   constructor(
     private readonly applications: ApplicationsRepository,
+    private readonly companies: CompaniesRepository,
     private readonly notifications: NotificationsService,
     @InjectQueue(QUEUE_NAMES.APPLICATION_SCORE)
     private readonly scoreQueue: Queue<ApplicationScoreJobData>,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   /** APP-01 / UC-11: submits a candidate application for an open job. */
@@ -83,18 +94,6 @@ export class ApplicationsService {
     return toCandidateApplicationResponse(result.application);
   }
 
-  private async safeEnqueueScore(data: ApplicationScoreJobData): Promise<void> {
-    const jobId = buildJobId('score', data.applicationId);
-    try {
-      await this.scoreQueue.add('score-application', data, { jobId });
-    } catch (error) {
-      this.logger.warn(
-        { err: error, applicationId: data.applicationId, jobId },
-        'Failed to enqueue application-score job',
-      );
-    }
-  }
-
   /** APP-02: lists the authenticated candidate's own applications. */
   async listMyApplications(
     candidateId: string,
@@ -133,5 +132,143 @@ export class ApplicationsService {
     }
 
     return toCandidateApplicationResponse(result.application);
+  }
+
+  /**
+   * AI-02 AC3 / UC-18: rescores a single application (3/day per application).
+   */
+  async rescoreApplication(
+    recruiterId: string,
+    applicationId: string,
+  ): Promise<RescoreApplicationResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+
+    const app = await this.applications.findAiStatusForCompany(
+      applicationId,
+      company.id,
+    );
+    if (!app) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+    if (app.aiStatus === 'PENDING' || app.aiStatus === 'PROCESSING') {
+      throw ApplicationsErrors.aiTaskInProgress();
+    }
+
+    const rateKey = `app:rescore:${applicationId}:${todayVn()}`;
+    if (!(await this.tryConsumeDailyQuota(rateKey, MAX_SINGLE_RESCORE_PER_DAY))) {
+      throw ApplicationsErrors.rescoreLimitReached();
+    }
+
+    let updated: boolean;
+    try {
+      updated = await this.applications.resetSingleForRescore(
+        applicationId,
+        company.id,
+      );
+    } catch (error) {
+      await this.refundDailyQuota(rateKey);
+      throw error;
+    }
+    if (!updated) {
+      await this.refundDailyQuota(rateKey);
+      throw ApplicationsErrors.aiTaskInProgress();
+    }
+
+    await this.safeEnqueueScore(
+      { applicationId, force: true },
+      buildJobId('score', applicationId, 're', String(Date.now())),
+    );
+    return { id: applicationId, aiStatus: 'PENDING' };
+  }
+
+  /**
+   * JOB-03 AC6: rescores all active, non-in-progress applications of a job
+   * (1/day per job, enqueued at low priority).
+   */
+  async rescoreJobApplications(
+    recruiterId: string,
+    jobId: string,
+  ): Promise<RescoreJobApplicationsResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company || !(await this.applications.ownsJob(jobId, company.id))) {
+      throw ApplicationsErrors.jobNotFound();
+    }
+
+    const rateKey = `job:rescore-all:${jobId}:${todayVn()}`;
+    if (!(await this.tryConsumeDailyQuota(rateKey, MAX_JOB_RESCORE_ALL_PER_DAY))) {
+      throw ApplicationsErrors.rescoreAllLimitReached();
+    }
+
+    let ids: string[];
+    try {
+      ids = await this.applications.resetJobApplicationsForRescore(jobId);
+    } catch (error) {
+      await this.refundDailyQuota(rateKey);
+      throw error;
+    }
+    if (ids.length === 0) {
+      await this.refundDailyQuota(rateKey);
+      return { queuedCount: 0 };
+    }
+
+    const ts = String(Date.now());
+    for (let i = 0; i < ids.length; i += BATCH_ENQUEUE_CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + BATCH_ENQUEUE_CHUNK_SIZE);
+      try {
+        await this.scoreQueue.addBulk(
+          chunk.map((applicationId) => ({
+            name: 'score-application',
+            data: { applicationId, force: true },
+            opts: {
+              jobId: buildJobId('score', applicationId, 'batch', ts),
+              priority: BATCH_RESCORE_LOW_PRIORITY,
+            },
+          })),
+        );
+      } catch (error) {
+        this.logger.warn(
+          { err: error, jobId, chunkSize: chunk.length },
+          'Failed to bulk-enqueue application-score jobs',
+        );
+      }
+    }
+
+    return { queuedCount: ids.length };
+  }
+
+  private async tryConsumeDailyQuota(
+    rateKey: string,
+    limit: number,
+  ): Promise<boolean> {
+    const count = await this.redis.incr(rateKey);
+    if (count === 1) {
+      await this.redis.expire(rateKey, 25 * 3_600);
+    }
+    if (count > limit) {
+      await this.refundDailyQuota(rateKey);
+      return false;
+    }
+    return true;
+  }
+
+  private async refundDailyQuota(rateKey: string): Promise<void> {
+    await this.redis.decr(rateKey).catch(() => undefined);
+  }
+
+  private async safeEnqueueScore(
+    data: ApplicationScoreJobData,
+    jobId: string = buildJobId('score', data.applicationId),
+  ): Promise<void> {
+    try {
+      await this.scoreQueue.add('score-application', data, { jobId });
+    } catch (error) {
+      this.logger.warn(
+        { err: error, applicationId: data.applicationId, jobId },
+        'Failed to enqueue application-score job',
+      );
+    }
   }
 }

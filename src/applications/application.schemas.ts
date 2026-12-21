@@ -94,6 +94,30 @@ export const myApplicationsQuerySchema = z
 
 export type MyApplicationsQuery = z.infer<typeof myApplicationsQuerySchema>;
 
+export const MAX_SINGLE_RESCORE_PER_DAY = 3;
+export const MAX_JOB_RESCORE_ALL_PER_DAY = 1;
+
+export const rescoreApplicationResponseSchema = z
+  .object({
+    id: z.uuid(),
+    aiStatus: z.literal('PENDING'),
+  })
+  .meta({ id: 'RescoreApplicationResponse' });
+
+export type RescoreApplicationResponse = z.infer<
+  typeof rescoreApplicationResponseSchema
+>;
+
+export const rescoreJobApplicationsResponseSchema = z
+  .object({
+    queuedCount: z.number().int().min(0),
+  })
+  .meta({ id: 'RescoreJobApplicationsResponse' });
+
+export type RescoreJobApplicationsResponse = z.infer<
+  typeof rescoreJobApplicationsResponseSchema
+>;
+
 export interface CandidateApplicationRow {
   id: string;
   coverLetter: string | null;

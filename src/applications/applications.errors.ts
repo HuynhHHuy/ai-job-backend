@@ -31,4 +31,25 @@ export const ApplicationsErrors = {
       'Không thể chuyển trạng thái đơn từ trạng thái hiện tại',
       { meta: { currentStatus } },
     ),
+
+  aiTaskInProgress: () =>
+    new AppError(
+      422,
+      'AI_TASK_IN_PROGRESS',
+      'Đơn ứng tuyển đang trong hàng đợi hoặc đang được AI chấm điểm',
+    ),
+
+  rescoreLimitReached: () =>
+    new AppError(
+      429,
+      'RESCORE_LIMIT_REACHED',
+      'Đã vượt quá giới hạn 3 lần chấm lại mỗi ngày cho đơn này',
+    ),
+
+  rescoreAllLimitReached: () =>
+    new AppError(
+      429,
+      'RESCORE_ALL_LIMIT_REACHED',
+      'Chỉ được chấm lại tất cả đơn của một tin tối đa 1 lần mỗi ngày',
+    ),
 };
