@@ -167,7 +167,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S5-02 | ~~Processor `application-score` (chờ CV parse bằng `moveToDelayed`, tối đa 15 phút; xử lý CV lỗi; tự chấm lại khi CV parse lại xong)~~ **Xong 21/12** | BE | AI-02, AI-01 AC4 | 2.5 | S5-01 |
 | S5-03 | ~~Chấm lại một đơn (bộ đếm Redis 3 lần/đơn/ngày); chấm lại tất cả đơn của tin sau khi sửa (1 lần/tin/ngày, ưu tiên thấp)~~ **Xong 21/12** | BE | AI-02 AC3, JOB-03 AC6 | 2 | S5-02 |
 | S5-04 | ~~Danh sách ứng viên theo tin: sắp theo điểm, lọc trạng thái/khoảng điểm~~ **Xong 21/12** | BE | APP-04 | 2 | S5-02 |
-| S5-05 | Chi tiết đơn (mở lần đầu tự sang `REVIEWING`), đổi trạng thái theo BR-05, ghi lịch sử; email khi đổi trạng thái | BE | APP-05, NOTI-03 | 2.5 | |
+| S5-05 | ~~Chi tiết đơn (mở lần đầu tự sang `REVIEWING`), đổi trạng thái theo BR-05, ghi lịch sử; email khi đổi trạng thái~~ **Xong 21/12** | BE | APP-05, NOTI-03 | 2.5 | |
 | S5-06 | Loại nhiều đơn cùng lúc (tối đa 100, bỏ qua đơn ở trạng thái cuối, trả danh sách bị bỏ qua) | BE | APP-06 | 1 | S5-05 |
 | S5-07 | Đơn của tôi: tên trạng thái cho ứng viên; đơn bị từ chối có nhãn mức phù hợp (tính khi đọc) và kỹ năng còn thiếu; không trả điểm số | BE | APP-02 AC1–AC3 | 1 | S5-02 |
 | S5-08 | Frontend: upload và quản lý CV (polling trạng thái parse) | FE | CV-01, CV-02 | 2.5 | S4-05 |

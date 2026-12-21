@@ -1,15 +1,20 @@
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
+import { computeJobContentHash } from '../ai/prompts/application-match.prompt.js';
 import { AppError } from '../common/errors/app-error.js';
 import type { CompaniesRepository } from '../companies/companies.repository.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
+import type { StorageService } from '../storage/storage.service.js';
 import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
+  ALLOWED_RECRUITER_TRANSITIONS,
+  changeApplicationStatusBodySchema,
   jobApplicationsQuerySchema,
   toCandidateApplicationResponse,
   toRecruiterApplicationItem,
   type CandidateApplicationRow,
+  type RecruiterApplicationDetailRow,
   type RecruiterApplicationItemRow,
 } from './application.schemas.js';
 import type {
@@ -68,6 +73,11 @@ function makeService() {
       vi.fn<ApplicationsRepository['resetJobApplicationsForRescore']>(),
     findByJobForRecruiter:
       vi.fn<ApplicationsRepository['findByJobForRecruiter']>(),
+    findDetailForCompany:
+      vi.fn<ApplicationsRepository['findDetailForCompany']>(),
+    openForCompany: vi.fn<ApplicationsRepository['openForCompany']>(),
+    changeStatusForCompany:
+      vi.fn<ApplicationsRepository['changeStatusForCompany']>(),
   };
   const companies = {
     findByOwnerId: vi.fn<CompaniesRepository['findByOwnerId']>(),
@@ -76,6 +86,14 @@ function makeService() {
     enqueueApplicationSubmitted: vi
       .fn<NotificationsService['enqueueApplicationSubmitted']>()
       .mockResolvedValue(undefined),
+    enqueueApplicationStatusChanged: vi
+      .fn<NotificationsService['enqueueApplicationStatusChanged']>()
+      .mockResolvedValue(undefined),
+  };
+  const storage = {
+    getDownloadUrl: vi
+      .fn<StorageService['getDownloadUrl']>()
+      .mockResolvedValue('https://files.example.com/cv.pdf?sig=1'),
   };
   const scoreQueue = {
     add: vi.fn().mockResolvedValue(undefined),
@@ -91,12 +109,14 @@ function makeService() {
       repo as unknown as ApplicationsRepository,
       companies as unknown as CompaniesRepository,
       notifications as unknown as NotificationsService,
+      storage as unknown as StorageService,
       scoreQueue as unknown as Queue<ApplicationScoreJobData>,
       redis as unknown as Redis,
     ),
     repo,
     companies,
     notifications,
+    storage,
     scoreQueue,
     redis,
   };
@@ -623,6 +643,264 @@ describe('ApplicationsService', () => {
       );
       expect(nonDoneWithStale.matchScore).toBeNull();
       expect(nonDoneWithStale.summary).toBeNull();
+    });
+  });
+
+  describe('S5-05 detail, open, and status transitions', () => {
+    const jobSnapshot = {
+      id: JOB_ID,
+      title: 'Backend Engineer',
+      level: 'SENIOR' as const,
+      workMode: 'HYBRID' as const,
+      requiredSkills: ['typescript', 'nestjs'],
+      niceToHaveSkills: ['redis'],
+      requirements: '3+ năm TypeScript',
+      description: 'Xây dựng hệ thống backend',
+    };
+
+    function makeDetailRow(
+      overrides: Partial<RecruiterApplicationDetailRow> = {},
+    ): RecruiterApplicationDetailRow {
+      return {
+        id: APP_ID,
+        status: 'REVIEWING',
+        aiStatus: 'DONE',
+        aiError: null,
+        aiErrorCode: null,
+        matchScore: 86,
+        matchResult: {
+          subScores: { skills: 90, experience: 85, education: 80, level: 88 },
+          strengths: ['Mạnh TypeScript'],
+          gaps: ['Thiếu kinh nghiệm Redis cluster'],
+          matchedSkills: ['typescript', 'nestjs'],
+          missingRequiredSkills: [],
+          missingNiceToHaveSkills: ['redis'],
+          summary: 'Ứng viên phù hợp cao',
+          promptVersion: 'match-v1',
+          jobContentHash: computeJobContentHash(jobSnapshot),
+        },
+        createdAt: new Date('2026-12-18T05:00:00.000Z'),
+        candidate: { id: CANDIDATE_ID, fullName: 'Nguyễn Văn A' },
+        coverLetter: 'Rất mong được đồng hành',
+        job: jobSnapshot,
+        cv: {
+          id: CV_ID,
+          fileName: 'cv.pdf',
+          fileKey: 'cvs/1.pdf',
+          aiStatus: 'DONE',
+          parsed: {
+            fullName: 'Nguyễn Văn A',
+            email: 'a@example.com',
+            phone: '0901234567',
+            summary: 'Backend dev',
+            skills: ['typescript'],
+            experiences: [],
+            education: [],
+            certifications: [],
+            languages: ['Vietnamese'],
+            totalYearsExperience: 4,
+          },
+        },
+        history: [
+          {
+            fromStatus: null,
+            toStatus: 'SUBMITTED',
+            changedAt: new Date('2026-12-18T05:00:00.000Z'),
+            changedBy: {
+              id: CANDIDATE_ID,
+              fullName: 'Nguyễn Văn A',
+              role: 'CANDIDATE',
+            },
+          },
+          {
+            fromStatus: 'SUBMITTED',
+            toStatus: 'REVIEWING',
+            changedAt: new Date('2026-12-18T06:00:00.000Z'),
+            changedBy: {
+              id: RECRUITER_ID,
+              fullName: 'HR Acme',
+              role: 'RECRUITER',
+            },
+          },
+        ],
+        ...overrides,
+      };
+    }
+
+    it('returns full application detail with presigned CV URL, isStale detection, and allowedTransitions', async () => {
+      const { service, companies, repo, storage } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.findDetailForCompany.mockResolvedValueOnce(makeDetailRow());
+
+      const detail = await service.getApplicationDetail(RECRUITER_ID, APP_ID);
+
+      expect(storage.getDownloadUrl).toHaveBeenCalledWith({
+        key: 'cvs/1.pdf',
+        fileName: 'cv.pdf',
+        expiresInSeconds: 900,
+      });
+      expect(detail.match?.isStale).toBe(false);
+      expect(detail.match?.score).toBe(86);
+      expect(detail.cv.downloadUrl).toBe('https://files.example.com/cv.pdf?sig=1');
+      expect(detail.cv.parsed?.email).toBe('a@example.com');
+      expect(detail.allowedTransitions).toEqual(['SHORTLISTED', 'REJECTED']);
+      expect(detail.history).toHaveLength(2);
+
+      // When job content changes after scoring, isStale becomes true
+      repo.findDetailForCompany.mockResolvedValueOnce(
+        makeDetailRow({
+          job: { ...jobSnapshot, requiredSkills: ['typescript', 'nestjs', 'go'] },
+        }),
+      );
+      const staleDetail = await service.getApplicationDetail(
+        RECRUITER_ID,
+        APP_ID,
+      );
+      expect(staleDetail.match?.isStale).toBe(true);
+    });
+
+    it('opens application idempotently without sending email', async () => {
+      const { service, companies, repo, notifications } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.openForCompany.mockResolvedValue({
+        id: APP_ID,
+        status: 'REVIEWING',
+        aiStatus: 'DONE',
+        aiError: null,
+        aiErrorCode: null,
+        matchScore: 80,
+        matchResult: { summary: 'Tốt' },
+        createdAt: new Date('2026-12-18T05:00:00.000Z'),
+        candidate: { id: CANDIDATE_ID, fullName: 'Nguyễn Văn A' },
+      });
+
+      const res = await service.openApplication(RECRUITER_ID, APP_ID);
+      expect(res.status).toBe('REVIEWING');
+      expect(
+        notifications.enqueueApplicationStatusChanged,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('changes status, enqueues NOTI-03 email, and propagates 422 INVALID_STATUS_TRANSITION', async () => {
+      const { service, companies, repo, notifications } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.changeStatusForCompany.mockResolvedValueOnce({
+        ok: true,
+        application: {
+          id: APP_ID,
+          status: 'SHORTLISTED',
+          aiStatus: 'DONE',
+          aiError: null,
+          aiErrorCode: null,
+          matchScore: 86,
+          matchResult: { summary: 'Phù hợp' },
+          createdAt: new Date('2026-12-18T05:00:00.000Z'),
+          candidate: { id: CANDIDATE_ID, fullName: 'Nguyễn Văn A' },
+        },
+        candidateEmail: 'a@example.com',
+        candidateName: 'Nguyễn Văn A',
+        jobTitle: 'Backend Engineer',
+        companyName: 'Acme VN',
+      });
+
+      const updated = await service.changeApplicationStatus(
+        RECRUITER_ID,
+        APP_ID,
+        { status: 'SHORTLISTED' },
+      );
+      expect(updated.status).toBe('SHORTLISTED');
+      expect(notifications.enqueueApplicationStatusChanged).toHaveBeenCalledWith(
+        {
+          applicationId: APP_ID,
+          jobTitle: 'Backend Engineer',
+          companyName: 'Acme VN',
+          candidateEmail: 'a@example.com',
+          candidateName: 'Nguyễn Văn A',
+          newStatus: 'SHORTLISTED',
+        },
+      );
+
+      repo.changeStatusForCompany.mockResolvedValueOnce({
+        ok: false,
+        reason: 'INVALID_STATUS',
+        currentStatus: 'WITHDRAWN',
+      });
+      await expect(
+        service.changeApplicationStatus(RECRUITER_ID, APP_ID, {
+          status: 'HIRED',
+        }),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 422,
+        code: 'INVALID_STATUS_TRANSITION',
+        meta: { currentStatus: 'WITHDRAWN' },
+      });
+    });
+
+    it('enforces BR-05 matrix, validates body schema, returns null match/parsed when not DONE, and 404 when unowned', async () => {
+      expect(ALLOWED_RECRUITER_TRANSITIONS).toEqual({
+        SUBMITTED: ['REJECTED'],
+        REVIEWING: ['SHORTLISTED', 'REJECTED'],
+        SHORTLISTED: ['HIRED', 'REJECTED'],
+        HIRED: [],
+        REJECTED: [],
+        WITHDRAWN: [],
+      });
+
+      expect(
+        changeApplicationStatusBodySchema.safeParse({ status: 'SHORTLISTED' })
+          .success,
+      ).toBe(true);
+      expect(
+        changeApplicationStatusBodySchema.safeParse({ status: 'REVIEWING' })
+          .success,
+      ).toBe(false);
+      expect(
+        changeApplicationStatusBodySchema.safeParse({ status: 'WITHDRAWN' })
+          .success,
+      ).toBe(false);
+
+      const { service, companies, repo } = makeService();
+      companies.findByOwnerId.mockResolvedValueOnce({ id: COMPANY_ID } as never);
+      repo.findDetailForCompany.mockResolvedValueOnce(
+        makeDetailRow({
+          aiStatus: 'PENDING',
+          cv: {
+            id: CV_ID,
+            fileName: 'cv.pdf',
+            fileKey: 'cvs/1.pdf',
+            aiStatus: 'FAILED',
+            parsed: { fullName: 'stale' },
+          },
+        }),
+      );
+      const pendingDetail = await service.getApplicationDetail(
+        RECRUITER_ID,
+        APP_ID,
+      );
+      expect(pendingDetail.match).toBeNull();
+      expect(pendingDetail.cv.parsed).toBeNull();
+
+      companies.findByOwnerId.mockResolvedValue(null);
+      await expect(
+        service.getApplicationDetail(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'APPLICATION_NOT_FOUND',
+      });
+      await expect(
+        service.openApplication(RECRUITER_ID, APP_ID),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'APPLICATION_NOT_FOUND',
+      });
+      await expect(
+        service.changeApplicationStatus(RECRUITER_ID, APP_ID, {
+          status: 'REJECTED',
+        }),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'APPLICATION_NOT_FOUND',
+      });
     });
   });
 });

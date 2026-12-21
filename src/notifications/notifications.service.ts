@@ -2,7 +2,19 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
-import type { EmailJobData } from './email.templates.js';
+import type {
+  ApplicationNotificationStatus,
+  EmailJobData,
+} from './email.templates.js';
+
+export interface ApplicationStatusChangedEmailInput {
+  applicationId: string;
+  jobTitle: string;
+  companyName: string;
+  candidateEmail: string;
+  candidateName: string;
+  newStatus: ApplicationNotificationStatus;
+}
 
 export interface ApplicationSubmittedEmailInput {
   applicationId: string;
@@ -59,14 +71,47 @@ export class NotificationsService {
     ];
 
     for (const job of jobs) {
-      try {
-        await this.emailQueue.add(job.name, job.data, { jobId: job.jobId });
-      } catch (error) {
-        this.logger.warn(
-          { err: error, jobId: job.jobId, emailType: job.data.type },
-          'Failed to enqueue notification email',
-        );
-      }
+      await this.safeEnqueue(job.name, job.data, job.jobId);
+    }
+  }
+
+  /** NOTI-03: notifies candidate when recruiter moves application to SHORTLISTED/HIRED/REJECTED. */
+  async enqueueApplicationStatusChanged(
+    input: ApplicationStatusChangedEmailInput,
+  ): Promise<void> {
+    const jobId = buildJobId(
+      'email',
+      'noti03',
+      input.applicationId,
+      input.newStatus.toLowerCase(),
+    );
+    await this.safeEnqueue(
+      'noti-03',
+      {
+        type: 'APPLICATION_STATUS_CHANGED',
+        to: input.candidateEmail,
+        candidateName: input.candidateName,
+        jobTitle: input.jobTitle,
+        companyName: input.companyName,
+        applicationId: input.applicationId,
+        newStatus: input.newStatus,
+      },
+      jobId,
+    );
+  }
+
+  private async safeEnqueue(
+    name: string,
+    data: EmailJobData,
+    jobId: string,
+  ): Promise<void> {
+    try {
+      await this.emailQueue.add(name, data, { jobId });
+    } catch (error) {
+      this.logger.warn(
+        { err: error, jobId, emailType: data.type },
+        'Failed to enqueue notification email',
+      );
     }
   }
 }

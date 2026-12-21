@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -33,16 +34,22 @@ import {
   applicationStatusSchema,
   candidateApplicationListResponseSchema,
   candidateApplicationSchema,
+  changeApplicationStatusBodySchema,
   jobApplicationsQuerySchema,
   myApplicationsQuerySchema,
+  recruiterApplicationDetailSchema,
+  recruiterApplicationItemSchema,
   recruiterApplicationListResponseSchema,
   rescoreApplicationResponseSchema,
   rescoreJobApplicationsResponseSchema,
   submitApplicationBodySchema,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
+  type ChangeApplicationStatusBody,
   type JobApplicationsQuery,
   type MyApplicationsQuery,
+  type RecruiterApplicationDetailResponse,
+  type RecruiterApplicationItemResponse,
   type RecruiterApplicationListResponse,
   type RescoreApplicationResponse,
   type RescoreJobApplicationsResponse,
@@ -158,6 +165,52 @@ export class ApplicationsController {
     @Query({ schema: jobApplicationsQuerySchema }) query: JobApplicationsQuery,
   ): Promise<RecruiterApplicationListResponse> {
     return this.applications.listJobApplications(user.id, jobId, query);
+  }
+
+  @Get('applications/:id')
+  @Roles('RECRUITER')
+  @ApiOperation({ summary: 'Chi tiết đơn ứng tuyển cho nhà tuyển dụng (APP-05)' })
+  @ApiOkResponse({ standardSchema: recruiterApplicationDetailSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'APPLICATION_NOT_FOUND' })
+  getApplicationDetail(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: uuidParamSchema }) id: string,
+  ): Promise<RecruiterApplicationDetailResponse> {
+    return this.applications.getApplicationDetail(user.id, id);
+  }
+
+  @Post('applications/:id/open')
+  @Roles('RECRUITER')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Đánh dấu đã mở đơn (SUBMITTED -> REVIEWING, APP-05 AC3)' })
+  @ApiOkResponse({ standardSchema: recruiterApplicationItemSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'APPLICATION_NOT_FOUND' })
+  openApplication(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: uuidParamSchema }) id: string,
+  ): Promise<RecruiterApplicationItemResponse> {
+    return this.applications.openApplication(user.id, id);
+  }
+
+  @Patch('applications/:id/status')
+  @Roles('RECRUITER')
+  @ApiOperation({ summary: 'Đổi trạng thái đơn ứng tuyển theo BR-05 (APP-05)' })
+  @ApiOkResponse({ standardSchema: recruiterApplicationItemSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'APPLICATION_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({ description: 'INVALID_STATUS_TRANSITION' })
+  changeApplicationStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: uuidParamSchema }) id: string,
+    @Body({ schema: changeApplicationStatusBodySchema })
+    body: ChangeApplicationStatusBody,
+  ): Promise<RecruiterApplicationItemResponse> {
+    return this.applications.changeApplicationStatus(user.id, id, body);
   }
 
   @Post('applications/:id/rescore')

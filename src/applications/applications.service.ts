@@ -7,16 +7,24 @@ import { CompaniesRepository } from '../companies/companies.repository.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
 import { REDIS } from '../redis/redis.module.js';
+import {
+  DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
+  StorageService,
+} from '../storage/storage.service.js';
 import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
   MAX_JOB_RESCORE_ALL_PER_DAY,
   MAX_SINGLE_RESCORE_PER_DAY,
   toCandidateApplicationResponse,
+  toRecruiterApplicationDetail,
   toRecruiterApplicationItem,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
+  type ChangeApplicationStatusBody,
   type JobApplicationsQuery,
   type MyApplicationsQuery,
+  type RecruiterApplicationDetailResponse,
+  type RecruiterApplicationItemResponse,
   type RecruiterApplicationListResponse,
   type RescoreApplicationResponse,
   type RescoreJobApplicationsResponse,
@@ -42,6 +50,7 @@ export class ApplicationsService {
     private readonly applications: ApplicationsRepository,
     private readonly companies: CompaniesRepository,
     private readonly notifications: NotificationsService,
+    private readonly storage: StorageService,
     @InjectQueue(QUEUE_NAMES.APPLICATION_SCORE)
     private readonly scoreQueue: Queue<ApplicationScoreJobData>,
     @Inject(REDIS) private readonly redis: Redis,
@@ -164,6 +173,103 @@ export class ApplicationsService {
       data: rows.map(toRecruiterApplicationItem),
       meta: { page, pageSize, total },
     };
+  }
+
+  /**
+   * APP-05 / UC-17: read-only application detail for recruiter, with a fresh
+   * 15-minute presigned CV download URL and `isStale` detection (OQ-12, OQ-14).
+   */
+  async getApplicationDetail(
+    recruiterId: string,
+    applicationId: string,
+  ): Promise<RecruiterApplicationDetailResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+
+    const row = await this.applications.findDetailForCompany(
+      applicationId,
+      company.id,
+    );
+    if (!row) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+
+    const expiresAt = new Date(
+      Date.now() + DEFAULT_DOWNLOAD_URL_TTL_SECONDS * 1000,
+    ).toISOString();
+    const downloadUrl = await this.storage.getDownloadUrl({
+      key: row.cv.fileKey,
+      fileName: row.cv.fileName,
+      expiresInSeconds: DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
+    });
+
+    return toRecruiterApplicationDetail(row, downloadUrl, expiresAt);
+  }
+
+  /**
+   * APP-05 AC3 / UC-17: transitions SUBMITTED -> REVIEWING on first open;
+   * idempotent no-op for other statuses; does not send email.
+   */
+  async openApplication(
+    recruiterId: string,
+    applicationId: string,
+  ): Promise<RecruiterApplicationItemResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+
+    const row = await this.applications.openForCompany(
+      applicationId,
+      company.id,
+      recruiterId,
+    );
+    if (!row) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+
+    return toRecruiterApplicationItem(row);
+  }
+
+  /**
+   * APP-05 AC1-AC2 / BR-05 / NOTI-03: changes status to SHORTLISTED, HIRED, or
+   * REJECTED, records history, and enqueues NOTI-03 email to the candidate.
+   */
+  async changeApplicationStatus(
+    recruiterId: string,
+    applicationId: string,
+    body: ChangeApplicationStatusBody,
+  ): Promise<RecruiterApplicationItemResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company) {
+      throw ApplicationsErrors.applicationNotFound();
+    }
+
+    const result = await this.applications.changeStatusForCompany({
+      id: applicationId,
+      companyId: company.id,
+      recruiterId,
+      targetStatus: body.status,
+    });
+    if (!result.ok) {
+      if (result.reason === 'NOT_FOUND') {
+        throw ApplicationsErrors.applicationNotFound();
+      }
+      throw ApplicationsErrors.invalidStatusTransition(result.currentStatus);
+    }
+
+    await this.notifications.enqueueApplicationStatusChanged({
+      applicationId: result.application.id,
+      jobTitle: result.jobTitle,
+      companyName: result.companyName,
+      candidateEmail: result.candidateEmail,
+      candidateName: result.candidateName,
+      newStatus: body.status,
+    });
+
+    return toRecruiterApplicationItem(result.application);
   }
 
   /**
