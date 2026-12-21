@@ -38,6 +38,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       LOG_LEVEL: 'silent',
+      RUN_WORKER_IN_API: 'false',
       DATABASE_URL:
         testDatabaseUrl ?? 'postgresql://placeholder@localhost:1/none',
       HAS_DATABASE: testDatabaseUrl ? '1' : '',
