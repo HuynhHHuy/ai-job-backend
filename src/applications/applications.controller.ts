@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -18,6 +19,7 @@ import {
   ApiOperation,
   ApiQuery,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -32,10 +34,14 @@ import {
   candidateApplicationListResponseSchema,
   candidateApplicationSchema,
   myApplicationsQuerySchema,
+  rescoreApplicationResponseSchema,
+  rescoreJobApplicationsResponseSchema,
   submitApplicationBodySchema,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
   type MyApplicationsQuery,
+  type RescoreApplicationResponse,
+  type RescoreJobApplicationsResponse,
   type SubmitApplicationBody,
 } from './application.schemas.js';
 import { ApplicationsService } from './applications.service.js';
@@ -108,5 +114,38 @@ export class ApplicationsController {
     @Param('id', { schema: uuidParamSchema }) id: string,
   ): Promise<CandidateApplicationResponse> {
     return this.applications.withdrawApplication(user.id, id);
+  }
+
+  @Post('applications/:id/rescore')
+  @Roles('RECRUITER')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({ summary: 'Chấm lại một đơn ứng tuyển (AI-02 AC3)' })
+  @ApiAcceptedResponse({ standardSchema: rescoreApplicationResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'APPLICATION_NOT_FOUND' })
+  @ApiUnprocessableEntityResponse({ description: 'AI_TASK_IN_PROGRESS' })
+  @ApiTooManyRequestsResponse({ description: 'RESCORE_LIMIT_REACHED' })
+  rescoreApplication(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: uuidParamSchema }) id: string,
+  ): Promise<RescoreApplicationResponse> {
+    return this.applications.rescoreApplication(user.id, id);
+  }
+
+  @Post('jobs/:jobId/applications/rescore')
+  @Roles('RECRUITER')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({ summary: 'Chấm lại tất cả đơn của tin (JOB-03 AC6)' })
+  @ApiAcceptedResponse({ standardSchema: rescoreJobApplicationsResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiTooManyRequestsResponse({ description: 'RESCORE_ALL_LIMIT_REACHED' })
+  rescoreJobApplications(
+    @CurrentUser() user: AuthUser,
+    @Param('jobId', { schema: uuidParamSchema }) jobId: string,
+  ): Promise<RescoreJobApplicationsResponse> {
+    return this.applications.rescoreJobApplications(user.id, jobId);
   }
 }

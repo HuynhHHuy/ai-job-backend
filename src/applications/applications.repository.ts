@@ -356,4 +356,67 @@ export class ApplicationsRepository {
       },
     });
   }
+
+  /** Finds a recruiter-owned application's AI status (404 if not owned by company). */
+  findAiStatusForCompany(
+    id: string,
+    companyId: string,
+  ): Promise<{ id: string; aiStatus: AiStatus } | null> {
+    return this.prisma.application.findFirst({
+      where: { id, job: { companyId, deletedAt: null } },
+      select: { id: true, aiStatus: true },
+    });
+  }
+
+  /** Atomically transitions a DONE/FAILED application back to PENDING for rescore. */
+  async resetSingleForRescore(
+    id: string,
+    companyId: string,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.application.updateMany({
+      where: {
+        id,
+        aiStatus: { in: ['DONE', 'FAILED'] },
+        job: { companyId, deletedAt: null },
+      },
+      data: {
+        aiStatus: 'PENDING',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+    });
+    return count > 0;
+  }
+
+  /** Checks that a non-deleted job belongs to `companyId`. */
+  async ownsJob(jobId: string, companyId: string): Promise<boolean> {
+    const row = await this.prisma.job.findFirst({
+      where: { id: jobId, companyId, deletedAt: null },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
+  /**
+   * JOB-03 AC6: resets all non-final, non-in-progress applications of `jobId`
+   * back to PENDING for batch rescoring, returning their IDs.
+   */
+  async resetJobApplicationsForRescore(jobId: string): Promise<string[]> {
+    const rows = await this.prisma.application.updateManyAndReturn({
+      where: {
+        jobId,
+        status: { in: ['SUBMITTED', 'REVIEWING', 'SHORTLISTED'] },
+        aiStatus: { in: ['DONE', 'FAILED'] },
+      },
+      data: {
+        aiStatus: 'PENDING',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
 }
