@@ -9,7 +9,27 @@ import type {
   WorkMode,
 } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CandidateApplicationRow } from './application.schemas.js';
+import type {
+  CandidateApplicationRow,
+  RecruiterApplicationItemRow,
+} from './application.schemas.js';
+
+const RECRUITER_APPLICATION_ITEM_SELECT = {
+  id: true,
+  status: true,
+  aiStatus: true,
+  aiError: true,
+  aiErrorCode: true,
+  matchScore: true,
+  matchResult: true,
+  createdAt: true,
+  candidate: {
+    select: {
+      id: true,
+      fullName: true,
+    },
+  },
+} as const;
 
 const CANDIDATE_APPLICATION_SELECT = {
   id: true,
@@ -381,6 +401,8 @@ export class ApplicationsRepository {
       },
       data: {
         aiStatus: 'PENDING',
+        matchScore: null,
+        matchResult: Prisma.DbNull,
         aiError: null,
         aiErrorCode: null,
         aiUpdatedAt: new Date(),
@@ -411,6 +433,8 @@ export class ApplicationsRepository {
       },
       data: {
         aiStatus: 'PENDING',
+        matchScore: null,
+        matchResult: Prisma.DbNull,
         aiError: null,
         aiErrorCode: null,
         aiUpdatedAt: new Date(),
@@ -418,5 +442,54 @@ export class ApplicationsRepository {
       select: { id: true },
     });
     return rows.map((r) => r.id);
+  }
+
+  /**
+   * Lists a job's applications for its recruiter (APP-04).
+   * Stable order: `matchScore DESC NULLS LAST, createdAt ASC, id ASC`.
+   * When `minScore` or `maxScore` is provided, unscored rows (`matchScore IS NULL`)
+   * are excluded per api-spec.md OQ-27.
+   */
+  async findByJobForRecruiter(input: {
+    jobId: string;
+    status?: ApplicationStatus;
+    minScore?: number;
+    maxScore?: number;
+    page: number;
+    pageSize: number;
+  }): Promise<{ rows: RecruiterApplicationItemRow[]; total: number }> {
+    const hasScoreFilter =
+      input.minScore !== undefined || input.maxScore !== undefined;
+    const where: Prisma.ApplicationWhereInput = {
+      jobId: input.jobId,
+      ...(input.status ? { status: input.status } : {}),
+      ...(hasScoreFilter
+        ? {
+            aiStatus: 'DONE' as const,
+            matchScore: {
+              not: null,
+              ...(input.minScore !== undefined ? { gte: input.minScore } : {}),
+              ...(input.maxScore !== undefined ? { lte: input.maxScore } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.application.findMany({
+        where,
+        orderBy: [
+          { matchScore: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'asc' },
+          { id: 'asc' },
+        ],
+        skip: (input.page - 1) * input.pageSize,
+        take: input.pageSize,
+        select: RECRUITER_APPLICATION_ITEM_SELECT,
+      }),
+      this.prisma.application.count({ where }),
+    ]);
+
+    return { rows, total };
   }
 }

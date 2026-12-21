@@ -33,13 +33,17 @@ import {
   applicationStatusSchema,
   candidateApplicationListResponseSchema,
   candidateApplicationSchema,
+  jobApplicationsQuerySchema,
   myApplicationsQuerySchema,
+  recruiterApplicationListResponseSchema,
   rescoreApplicationResponseSchema,
   rescoreJobApplicationsResponseSchema,
   submitApplicationBodySchema,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
+  type JobApplicationsQuery,
   type MyApplicationsQuery,
+  type RecruiterApplicationListResponse,
   type RescoreApplicationResponse,
   type RescoreJobApplicationsResponse,
   type SubmitApplicationBody,
@@ -114,6 +118,46 @@ export class ApplicationsController {
     @Param('id', { schema: uuidParamSchema }) id: string,
   ): Promise<CandidateApplicationResponse> {
     return this.applications.withdrawApplication(user.id, id);
+  }
+
+  @Get('jobs/:jobId/applications')
+  @Roles('RECRUITER')
+  @ApiOperation({ summary: 'Danh sách ứng viên của một tin tuyển dụng (APP-04)' })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: applicationStatusSchema.options,
+  })
+  @ApiQuery({
+    name: 'minScore',
+    required: false,
+    schema: { type: 'integer', minimum: 0, maximum: 100 },
+  })
+  @ApiQuery({
+    name: 'maxScore',
+    required: false,
+    schema: { type: 'integer', minimum: 0, maximum: 100 },
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 10000 },
+  })
+  @ApiQuery({
+    name: 'pageSize',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 100 },
+  })
+  @ApiOkResponse({ standardSchema: recruiterApplicationListResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  listJobApplications(
+    @CurrentUser() user: AuthUser,
+    @Param('jobId', { schema: uuidParamSchema }) jobId: string,
+    @Query({ schema: jobApplicationsQuerySchema }) query: JobApplicationsQuery,
+  ): Promise<RecruiterApplicationListResponse> {
+    return this.applications.listJobApplications(user.id, jobId, query);
   }
 
   @Post('applications/:id/rescore')
