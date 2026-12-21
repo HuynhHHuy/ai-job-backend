@@ -1,6 +1,8 @@
+import type { Queue } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../common/errors/app-error.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
+import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
   toCandidateApplicationResponse,
   type CandidateApplicationRow,
@@ -56,13 +58,18 @@ function makeService() {
       .fn<NotificationsService['enqueueApplicationSubmitted']>()
       .mockResolvedValue(undefined),
   };
+  const scoreQueue = {
+    add: vi.fn().mockResolvedValue(undefined),
+  };
   return {
     service: new ApplicationsService(
       repo as unknown as ApplicationsRepository,
       notifications as unknown as NotificationsService,
+      scoreQueue as unknown as Queue<ApplicationScoreJobData>,
     ),
     repo,
     notifications,
+    scoreQueue,
   };
 }
 

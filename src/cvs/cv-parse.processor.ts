@@ -1,6 +1,6 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import { UnrecoverableError, type Job } from 'bullmq';
+import { UnrecoverableError, type Job, type Queue } from 'bullmq';
 import { AiProviderError } from '../ai/ai-provider.interface.js';
 import { AiService } from '../ai/ai.service.js';
 import {
@@ -11,7 +11,8 @@ import {
   cvParseLlmOutputSchema,
   type CvParseLlmOutput,
 } from '../ai/prompts/cv-parse.prompt.js';
-import { QUEUE_NAMES } from '../queue/queue.constants.js';
+import type { ApplicationScoreJobData } from '../applications/application-score.processor.js';
+import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { ParsedCv } from './cv.schemas.js';
 import { CvsRepository } from './cvs.repository.js';
@@ -58,6 +59,8 @@ export class CvParseProcessor extends WorkerHost {
     private readonly cvs: CvsRepository,
     private readonly storage: StorageService,
     private readonly ai: AiService,
+    @InjectQueue(QUEUE_NAMES.APPLICATION_SCORE)
+    private readonly scoreQueue: Queue<ApplicationScoreJobData>,
   ) {
     super();
   }
@@ -109,13 +112,46 @@ export class CvParseProcessor extends WorkerHost {
         bypassCache: Boolean(job.data.force),
       });
 
-      await this.cvs.markParseDone({
+      const updated = await this.cvs.markParseDone({
         id: claimed.id,
         rawText: extracted.text,
         parsed: mergedParsed,
         embedding: embedded.vector,
         embeddingModel: embedded.model,
       });
+      if (!updated) {
+        return;
+      }
+
+      // AI-01 AC4: auto-rescore applications that previously failed with AI_CV_NOT_PARSED
+      try {
+        const appIds = await this.cvs.resetFailedApplicationsForCv(claimed.id);
+        for (const applicationId of appIds) {
+          const jobId = buildJobId(
+            'score',
+            applicationId,
+            'cv',
+            String(Date.now()),
+          );
+          try {
+            await this.scoreQueue.add(
+              'score-application',
+              { applicationId, force: false },
+              { jobId },
+            );
+          } catch (enqueueErr) {
+            this.logger.warn(
+              { err: enqueueErr, applicationId, cvId: claimed.id },
+              'Failed to auto-enqueue application-score after CV parse',
+            );
+          }
+        }
+      } catch (rescoreErr) {
+        this.logger.warn(
+          { err: rescoreErr, cvId: claimed.id },
+          'Failed to reset AI_CV_NOT_PARSED applications after CV parse',
+        );
+      }
     } catch (error) {
       const maxAttempts = job.opts?.attempts ?? 1;
       const isFinalAttempt = job.attemptsMade + 1 >= maxAttempts;

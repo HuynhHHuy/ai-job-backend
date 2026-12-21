@@ -221,16 +221,16 @@ export class CvsRepository {
     return rows[0] ?? null;
   }
 
-  /** Persists parsed CV JSON, raw text, and 768-dim pgvector embedding. */
+  /** Persists parsed CV JSON, raw text, and 768-dim pgvector embedding. Returns true if updated. */
   async markParseDone(input: {
     id: string;
     rawText: string;
     parsed: Record<string, unknown>;
     embedding: number[];
     embeddingModel: string;
-  }): Promise<void> {
+  }): Promise<boolean> {
     const vectorLiteral = `[${input.embedding.join(',')}]`;
-    await this.prisma.$executeRaw`
+    const affected = await this.prisma.$executeRaw`
       UPDATE "cvs"
       SET "raw_text" = ${input.rawText},
           "parsed" = ${JSON.stringify(input.parsed)}::jsonb,
@@ -245,6 +245,7 @@ export class CvsRepository {
         AND "ai_status" = 'PROCESSING'::"ai_status"
         AND "hidden_at" IS NULL
     `;
+    return affected > 0;
   }
 
   /** Resets a PROCESSING CV back to PENDING so BullMQ retry can claim it. */
@@ -270,5 +271,27 @@ export class CvsRepository {
         aiUpdatedAt: new Date(),
       },
     });
+  }
+
+  /**
+   * AI-01 AC4: resets applications using `cvId` that previously failed with
+   * `AI_CV_NOT_PARSED` back to `PENDING` so they can be auto-rescored.
+   */
+  async resetFailedApplicationsForCv(cvId: string): Promise<string[]> {
+    const rows = await this.prisma.application.updateManyAndReturn({
+      where: {
+        cvId,
+        aiStatus: 'FAILED',
+        aiErrorCode: 'AI_CV_NOT_PARSED',
+      },
+      data: {
+        aiStatus: 'PENDING',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
   }
 }

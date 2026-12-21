@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ApplicationsWorkerModule } from './applications/applications-worker.module.js';
 import { AppConfigModule } from './config/config.module.js';
 import { CvsWorkerModule } from './cvs/cvs-worker.module.js';
 import { AppLoggerModule } from './logger/logger.module.js';
@@ -10,6 +11,7 @@ import { QueueModule } from './queue/queue.module.js';
 const PROCESSOR_MODULES = [
   NotificationsWorkerModule,
   CvsWorkerModule,
+  ApplicationsWorkerModule,
   MaintenanceWorkerModule,
 ];
 
