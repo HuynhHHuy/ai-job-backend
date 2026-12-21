@@ -1632,6 +1632,63 @@
         ]
       }
     },
+    "/api/v1/jobs/{jobId}/applications/bulk-reject": {
+      "post": {
+        "operationId": "ApplicationsController_bulkRejectApplications",
+        "parameters": [
+          {
+            "name": "jobId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRejectBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkRejectResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "JOB_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Loại nhiều đơn ứng tuyển cùng lúc (APP-06)",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
     "/api/v1/applications/{id}/rescore": {
       "post": {
         "operationId": "ApplicationsController_rescoreApplication",
@@ -4029,6 +4086,81 @@
         },
         "required": [
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "BulkRejectBody": {
+        "type": "object",
+        "properties": {
+          "applicationIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": [
+          "applicationIds"
+        ],
+        "additionalProperties": false
+      },
+      "BulkRejectResponse": {
+        "type": "object",
+        "properties": {
+          "rejected": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "FINAL_STATUS",
+                    "NOT_IN_JOB"
+                  ]
+                },
+                "status": {
+                  "nullable": true,
+                  "type": "string",
+                  "enum": [
+                    "SUBMITTED",
+                    "REVIEWING",
+                    "SHORTLISTED",
+                    "HIRED",
+                    "REJECTED",
+                    "WITHDRAWN"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "reason",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "rejected",
+          "skipped"
         ],
         "additionalProperties": false
       },

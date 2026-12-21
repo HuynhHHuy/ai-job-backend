@@ -32,6 +32,8 @@ import {
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import {
   applicationStatusSchema,
+  bulkRejectBodySchema,
+  bulkRejectResponseSchema,
   candidateApplicationListResponseSchema,
   candidateApplicationSchema,
   changeApplicationStatusBodySchema,
@@ -43,6 +45,8 @@ import {
   rescoreApplicationResponseSchema,
   rescoreJobApplicationsResponseSchema,
   submitApplicationBodySchema,
+  type BulkRejectBody,
+  type BulkRejectResponse,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
   type ChangeApplicationStatusBody,
@@ -211,6 +215,22 @@ export class ApplicationsController {
     body: ChangeApplicationStatusBody,
   ): Promise<RecruiterApplicationItemResponse> {
     return this.applications.changeApplicationStatus(user.id, id, body);
+  }
+
+  @Post('jobs/:jobId/applications/bulk-reject')
+  @Roles('RECRUITER')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Loại nhiều đơn ứng tuyển cùng lúc (APP-06)' })
+  @ApiOkResponse({ standardSchema: bulkRejectResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  bulkRejectApplications(
+    @CurrentUser() user: AuthUser,
+    @Param('jobId', { schema: uuidParamSchema }) jobId: string,
+    @Body({ schema: bulkRejectBodySchema }) body: BulkRejectBody,
+  ): Promise<BulkRejectResponse> {
+    return this.applications.bulkRejectApplications(user.id, jobId, body);
   }
 
   @Post('applications/:id/rescore')
