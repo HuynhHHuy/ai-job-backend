@@ -1,7 +1,8 @@
-import { UnrecoverableError, type Job } from 'bullmq';
+import { UnrecoverableError, type Job, type Queue } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 import { AiProviderError } from '../ai/ai-provider.interface.js';
 import type { AiService } from '../ai/ai.service.js';
+import type { ApplicationScoreJobData } from '../applications/application-score.processor.js';
 import type { StorageService } from '../storage/storage.service.js';
 import {
   buildCvEmbeddingText,
@@ -71,9 +72,10 @@ const LLM_OUTPUT = {
 function makeHarness(pdfBuffer: Buffer) {
   const cvs = {
     claimForParsing: vi.fn().mockResolvedValue(CLAIMED),
-    markParseDone: vi.fn().mockResolvedValue(undefined),
+    markParseDone: vi.fn().mockResolvedValue(true),
     markParseFailed: vi.fn().mockResolvedValue(undefined),
     resetToPendingForRetry: vi.fn().mockResolvedValue(undefined),
+    resetFailedApplicationsForCv: vi.fn().mockResolvedValue([]),
   };
   const storage = {
     getObject: vi.fn().mockResolvedValue(pdfBuffer),
@@ -90,12 +92,16 @@ function makeHarness(pdfBuffer: Buffer) {
       cacheHit: false,
     }),
   };
+  const scoreQueue = {
+    add: vi.fn().mockResolvedValue(undefined),
+  };
   const processor = new CvParseProcessor(
     cvs as unknown as CvsRepository,
     storage as unknown as StorageService,
     ai as unknown as AiService,
+    scoreQueue as unknown as Queue<ApplicationScoreJobData>,
   );
-  return { processor, cvs, storage, ai };
+  return { processor, cvs, storage, ai, scoreQueue };
 }
 
 function makeJob(
@@ -224,5 +230,29 @@ describe('CvParseProcessor (S4-05)', () => {
 
     await processor.process(makeJob({ cvId: CLAIMED.id }));
     expect(storage.getObject).not.toHaveBeenCalled();
+  });
+
+  it('auto-enqueues failed applications after CV parse succeeds, and skips if CV was hidden mid-parse', async () => {
+    const pdf = makeMinimalPdf([
+      'Nguyen Van An - Senior Backend Engineer',
+      'Skills: NodeJS, PostgreSQL, TypeScript, Docker, Kubernetes',
+    ]);
+    const { processor, cvs, scoreQueue } = makeHarness(pdf);
+    cvs.resetFailedApplicationsForCv.mockResolvedValue(['app-10', 'app-11']);
+
+    await processor.process(makeJob({ cvId: CLAIMED.id }));
+    expect(scoreQueue.add).toHaveBeenCalledTimes(2);
+    expect(scoreQueue.add).toHaveBeenCalledWith(
+      'score-application',
+      { applicationId: 'app-10', force: false },
+      expect.any(Object),
+    );
+
+    scoreQueue.add.mockClear();
+    cvs.resetFailedApplicationsForCv.mockClear();
+    cvs.markParseDone.mockResolvedValueOnce(false);
+    await processor.process(makeJob({ cvId: CLAIMED.id }));
+    expect(cvs.resetFailedApplicationsForCv).not.toHaveBeenCalled();
+    expect(scoreQueue.add).not.toHaveBeenCalled();
   });
 });

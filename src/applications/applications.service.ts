@@ -1,6 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import { formatDateOnly, todayVn } from '../common/date-vn.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
+import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
   toCandidateApplicationResponse,
   type CandidateApplicationListResponse,
@@ -20,9 +24,13 @@ const DEFAULT_PAGE_SIZE = 20;
  */
 @Injectable()
 export class ApplicationsService {
+  private readonly logger = new Logger(ApplicationsService.name);
+
   constructor(
     private readonly applications: ApplicationsRepository,
     private readonly notifications: NotificationsService,
+    @InjectQueue(QUEUE_NAMES.APPLICATION_SCORE)
+    private readonly scoreQueue: Queue<ApplicationScoreJobData>,
   ) {}
 
   /** APP-01 / UC-11: submits a candidate application for an open job. */
@@ -56,17 +64,35 @@ export class ApplicationsService {
       throw ApplicationsErrors.alreadyApplied();
     }
 
-    await this.notifications.enqueueApplicationSubmitted({
-      applicationId: result.application.id,
-      jobTitle: job.title,
-      companyName: job.companyName,
-      recruiterEmail: job.recruiterEmail,
-      recruiterName: job.recruiterName,
-      candidateEmail: result.candidateEmail,
-      candidateName: result.candidateName,
-    });
+    await Promise.all([
+      this.safeEnqueueScore({
+        applicationId: result.application.id,
+        force: false,
+      }),
+      this.notifications.enqueueApplicationSubmitted({
+        applicationId: result.application.id,
+        jobTitle: job.title,
+        companyName: job.companyName,
+        recruiterEmail: job.recruiterEmail,
+        recruiterName: job.recruiterName,
+        candidateEmail: result.candidateEmail,
+        candidateName: result.candidateName,
+      }),
+    ]);
 
     return toCandidateApplicationResponse(result.application);
+  }
+
+  private async safeEnqueueScore(data: ApplicationScoreJobData): Promise<void> {
+    const jobId = buildJobId('score', data.applicationId);
+    try {
+      await this.scoreQueue.add('score-application', data, { jobId });
+    } catch (error) {
+      this.logger.warn(
+        { err: error, applicationId: data.applicationId, jobId },
+        'Failed to enqueue application-score job',
+      );
+    }
   }
 
   /** APP-02: lists the authenticated candidate's own applications. */

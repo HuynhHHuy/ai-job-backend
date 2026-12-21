@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import type { StoredMatchResult } from '../ai/prompts/application-match.prompt.js';
 import { Prisma } from '../generated/prisma/client.js';
-import type { ApplicationStatus, JobStatus } from '../generated/prisma/enums.js';
+import type {
+  AiStatus,
+  ApplicationStatus,
+  JobLevel,
+  JobStatus,
+  WorkMode,
+} from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CandidateApplicationRow } from './application.schemas.js';
 
@@ -260,6 +267,93 @@ export class ApplicationsRepository {
       });
 
       return { ok: true, application: updated };
+    });
+  }
+
+  /**
+   * Atomically claims a PENDING application for AI scoring (ADR-013).
+   * Returns `null` when missing or no longer PENDING.
+   */
+  async claimForScoring(id: string): Promise<{
+    id: string;
+    candidateId: string;
+    cv: { id: string; aiStatus: AiStatus; parsed: unknown };
+    job: {
+      title: string;
+      level: JobLevel;
+      workMode: WorkMode;
+      requiredSkills: string[];
+      niceToHaveSkills: string[];
+      requirements: string;
+      description: string;
+    };
+  } | null> {
+    const rows = await this.prisma.application.updateManyAndReturn({
+      where: { id, aiStatus: 'PENDING' },
+      data: {
+        aiStatus: 'PROCESSING',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+      select: {
+        id: true,
+        candidateId: true,
+        cv: { select: { id: true, aiStatus: true, parsed: true } },
+        job: {
+          select: {
+            title: true,
+            level: true,
+            workMode: true,
+            requiredSkills: true,
+            niceToHaveSkills: true,
+            requirements: true,
+            description: true,
+          },
+        },
+      },
+    });
+    return rows[0] ?? null;
+  }
+
+  async resetToPendingForRetry(id: string): Promise<void> {
+    await this.prisma.application.updateMany({
+      where: { id, aiStatus: 'PROCESSING' },
+      data: { aiStatus: 'PENDING', aiUpdatedAt: new Date() },
+    });
+  }
+
+  async markScoreDone(input: {
+    id: string;
+    score: number;
+    matchResult: StoredMatchResult;
+  }): Promise<void> {
+    await this.prisma.application.updateMany({
+      where: { id: input.id, aiStatus: 'PROCESSING' },
+      data: {
+        matchScore: input.score,
+        matchResult: input.matchResult as unknown as Prisma.InputJsonValue,
+        aiStatus: 'DONE',
+        aiError: null,
+        aiErrorCode: null,
+        aiUpdatedAt: new Date(),
+      },
+    });
+  }
+
+  async markScoreFailed(
+    id: string,
+    code: 'AI_CV_NOT_PARSED' | 'AI_FAILED',
+    message: string,
+  ): Promise<void> {
+    await this.prisma.application.updateMany({
+      where: { id, aiStatus: 'PROCESSING' },
+      data: {
+        aiStatus: 'FAILED',
+        aiErrorCode: code,
+        aiError: message,
+        aiUpdatedAt: new Date(),
+      },
     });
   }
 }
