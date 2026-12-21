@@ -89,4 +89,45 @@ describe('Notifications (S3-06)', () => {
       }),
     );
   });
+
+  it('renders and enqueues NOTI-03 for SHORTLISTED, HIRED, and REJECTED', async () => {
+    for (const status of ['SHORTLISTED', 'HIRED', 'REJECTED'] as const) {
+      const mail = renderEmailTemplate({
+        type: 'APPLICATION_STATUS_CHANGED',
+        to: 'an@example.com',
+        candidateName: 'An <Dev>',
+        jobTitle: 'Backend "Senior"',
+        companyName: 'Acme & Co',
+        applicationId: 'app-1',
+        newStatus: status,
+      });
+      expect(mail.subject).toContain('Backend "Senior"');
+      expect(mail.html).toContain('An &lt;Dev&gt;');
+      expect(mail.html).toContain('Acme &amp; Co');
+      expect(mail.html).toContain('app-1');
+    }
+
+    const add = vi.fn().mockResolvedValue(undefined);
+    const service = new NotificationsService({
+      add,
+    } as unknown as Queue<EmailJobData>);
+
+    await service.enqueueApplicationStatusChanged({
+      applicationId: 'app-1',
+      jobTitle: 'Backend',
+      companyName: 'Acme',
+      candidateEmail: 'an@example.com',
+      candidateName: 'An',
+      newStatus: 'SHORTLISTED',
+    });
+
+    expect(add).toHaveBeenCalledWith(
+      'noti-03',
+      expect.objectContaining({
+        type: 'APPLICATION_STATUS_CHANGED',
+        newStatus: 'SHORTLISTED',
+      }),
+      { jobId: 'email-noti03-app-1-shortlisted' },
+    );
+  });
 });

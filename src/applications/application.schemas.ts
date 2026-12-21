@@ -1,10 +1,20 @@
 import { z } from 'zod';
 import {
+  computeJobContentHash,
+  storedMatchResultSchema,
+  type MatchJobInput,
+} from '../ai/prompts/application-match.prompt.js';
+import {
   aiErrorCodeSchema,
   aiErrorSchema,
   aiStatusSchema,
+  parsedCvSchema,
 } from '../cvs/cv.schemas.js';
-import type { AiStatus, ApplicationStatus } from '../generated/prisma/enums.js';
+import type {
+  AiStatus,
+  ApplicationStatus,
+  UserRole,
+} from '../generated/prisma/enums.js';
 
 export const applicationStatusSchema = z.enum([
   'SUBMITTED',
@@ -184,6 +194,175 @@ export const jobApplicationsQuerySchema = z
   .meta({ id: 'JobApplicationsQuery' });
 
 export type JobApplicationsQuery = z.infer<typeof jobApplicationsQuerySchema>;
+
+export const recruiterTargetStatusSchema = z.enum([
+  'SHORTLISTED',
+  'HIRED',
+  'REJECTED',
+]);
+export type RecruiterTargetStatus = z.infer<typeof recruiterTargetStatusSchema>;
+
+/** Body of `PATCH /applications/:id/status` (APP-05, BR-05). */
+export const changeApplicationStatusBodySchema = z
+  .strictObject({
+    status: recruiterTargetStatusSchema,
+  })
+  .meta({ id: 'ChangeApplicationStatusBody' });
+
+export type ChangeApplicationStatusBody = z.infer<
+  typeof changeApplicationStatusBodySchema
+>;
+
+/** BR-05 recruiter status transition matrix (api-spec.md section 3.7). */
+export const ALLOWED_RECRUITER_TRANSITIONS: Record<
+  ApplicationStatus,
+  RecruiterTargetStatus[]
+> = {
+  SUBMITTED: ['REJECTED'],
+  REVIEWING: ['SHORTLISTED', 'REJECTED'],
+  SHORTLISTED: ['HIRED', 'REJECTED'],
+  HIRED: [],
+  REJECTED: [],
+  WITHDRAWN: [],
+};
+
+export const recruiterApplicationMatchSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  subScores: z.object({
+    skills: z.number().int().min(0).max(100),
+    experience: z.number().int().min(0).max(100),
+    education: z.number().int().min(0).max(100),
+    level: z.number().int().min(0).max(100),
+  }),
+  strengths: z.array(z.string()),
+  gaps: z.array(z.string()),
+  matchedSkills: z.array(z.string()),
+  missingRequiredSkills: z.array(z.string()),
+  missingNiceToHaveSkills: z.array(z.string()),
+  summary: z.string(),
+  isStale: z.boolean(),
+});
+
+export const recruiterApplicationHistoryItemSchema = z.object({
+  fromStatus: applicationStatusSchema.nullable(),
+  toStatus: applicationStatusSchema,
+  changedBy: z.object({
+    id: z.uuid(),
+    fullName: z.string(),
+    role: z.enum(['CANDIDATE', 'RECRUITER']),
+  }),
+  changedAt: z.iso.datetime(),
+});
+
+/** `RecruiterApplicationDetail` of api-spec.md section 3.7 (APP-05). */
+export const recruiterApplicationDetailSchema = recruiterApplicationItemSchema
+  .extend({
+    job: z.object({
+      id: z.uuid(),
+      title: z.string(),
+    }),
+    coverLetter: z.string().nullable(),
+    match: recruiterApplicationMatchSchema.nullable(),
+    cv: z.object({
+      id: z.uuid(),
+      fileName: z.string(),
+      downloadUrl: z.url(),
+      downloadUrlExpiresAt: z.iso.datetime(),
+      aiStatus: aiStatusSchema,
+      parsed: parsedCvSchema.nullable(),
+    }),
+    history: z.array(recruiterApplicationHistoryItemSchema),
+    allowedTransitions: z.array(recruiterTargetStatusSchema),
+  })
+  .meta({ id: 'RecruiterApplicationDetail' });
+
+export type RecruiterApplicationDetailResponse = z.infer<
+  typeof recruiterApplicationDetailSchema
+>;
+
+export interface RecruiterApplicationDetailRow
+  extends RecruiterApplicationItemRow {
+  coverLetter: string | null;
+  job: MatchJobInput & { id: string };
+  cv: {
+    id: string;
+    fileName: string;
+    fileKey: string;
+    aiStatus: AiStatus;
+    parsed: unknown;
+  };
+  history: {
+    fromStatus: ApplicationStatus | null;
+    toStatus: ApplicationStatus;
+    changedAt: Date;
+    changedBy: {
+      id: string;
+      fullName: string;
+      role: UserRole;
+    };
+  }[];
+}
+
+export function toRecruiterApplicationDetail(
+  row: RecruiterApplicationDetailRow,
+  downloadUrl: string,
+  downloadUrlExpiresAt: string,
+): RecruiterApplicationDetailResponse {
+  const base = toRecruiterApplicationItem(row);
+
+  let match: RecruiterApplicationDetailResponse['match'] = null;
+  if (row.aiStatus === 'DONE' && row.matchScore !== null) {
+    const parsedMatch = storedMatchResultSchema.safeParse(row.matchResult);
+    if (parsedMatch.success) {
+      const m = parsedMatch.data;
+      match = {
+        score: row.matchScore,
+        subScores: m.subScores,
+        strengths: m.strengths,
+        gaps: m.gaps,
+        matchedSkills: m.matchedSkills,
+        missingRequiredSkills: m.missingRequiredSkills,
+        missingNiceToHaveSkills: m.missingNiceToHaveSkills,
+        summary: m.summary,
+        isStale: m.jobContentHash !== computeJobContentHash(row.job),
+      };
+    }
+  }
+
+  const parsedCv =
+    row.cv.aiStatus === 'DONE' && row.cv.parsed !== null
+      ? parsedCvSchema.safeParse(row.cv.parsed)
+      : null;
+
+  return {
+    ...base,
+    job: {
+      id: row.job.id,
+      title: row.job.title,
+    },
+    coverLetter: row.coverLetter,
+    match,
+    cv: {
+      id: row.cv.id,
+      fileName: row.cv.fileName,
+      downloadUrl,
+      downloadUrlExpiresAt,
+      aiStatus: row.cv.aiStatus,
+      parsed: parsedCv?.success ? parsedCv.data : null,
+    },
+    history: row.history.map((h) => ({
+      fromStatus: h.fromStatus,
+      toStatus: h.toStatus,
+      changedBy: {
+        id: h.changedBy.id,
+        fullName: h.changedBy.fullName,
+        role: h.changedBy.role === 'CANDIDATE' ? 'CANDIDATE' : 'RECRUITER',
+      },
+      changedAt: h.changedAt.toISOString(),
+    })),
+    allowedTransitions: [...ALLOWED_RECRUITER_TRANSITIONS[row.status]],
+  };
+}
 
 export interface RecruiterApplicationItemRow {
   id: string;
