@@ -163,7 +163,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 
 | Mã | Task | Repo | Liên quan | Giờ | Phụ thuộc |
 |---|---|---|---|---|---|
-| S5-01 | Prompt + schema chấm điểm: kỹ năng bắt buộc / cộng điểm, điểm thành phần (kỹ năng, kinh nghiệm, học vấn, cấp bậc); loại dữ liệu nhạy cảm khỏi đầu vào; test prompt không dùng thông tin cá nhân | BE | AI-02, NFR-11 | 4 | S4-03 |
+| S5-01 | ~~Prompt + schema chấm điểm: kỹ năng bắt buộc / cộng điểm, điểm thành phần (kỹ năng, kinh nghiệm, học vấn, cấp bậc); loại dữ liệu nhạy cảm khỏi đầu vào; test prompt không dùng thông tin cá nhân~~ **Xong 21/12** | BE | AI-02, NFR-11 | 4 | S4-03 |
 | S5-02 | Processor `application-score` (chờ CV parse bằng `moveToDelayed`, tối đa 15 phút; xử lý CV lỗi; tự chấm lại khi CV parse lại xong) | BE | AI-02, AI-01 AC4 | 2.5 | S5-01 |
 | S5-03 | Chấm lại một đơn (bộ đếm Redis 3 lần/đơn/ngày); chấm lại tất cả đơn của tin sau khi sửa (1 lần/tin/ngày, ưu tiên thấp) | BE | AI-02 AC3, JOB-03 AC6 | 2 | S5-02 |
 | S5-04 | Danh sách ứng viên theo tin: sắp theo điểm, lọc trạng thái/khoảng điểm | BE | APP-04 | 2 | S5-02 |
