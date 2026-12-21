@@ -285,31 +285,81 @@ describe('ApplicationsService', () => {
     });
   });
 
-  it('computes fit only when REJECTED + DONE, never leaking raw score', () => {
-    const submittedScored = toCandidateApplicationResponse(
-      makeAppRow({ status: 'SUBMITTED', aiStatus: 'DONE', matchScore: 88 }),
-    );
-    expect(submittedScored.fit).toBeNull();
+  it('computes fit only when REJECTED + DONE at exact boundaries, never leaking internal AI fields (S5-07)', () => {
+    const nonRejectedStatuses = [
+      'SUBMITTED',
+      'REVIEWING',
+      'SHORTLISTED',
+      'HIRED',
+      'WITHDRAWN',
+    ] as const;
+    for (const status of nonRejectedStatuses) {
+      const res = toCandidateApplicationResponse(
+        makeAppRow({ status, aiStatus: 'DONE', matchScore: 88 }),
+      );
+      expect(res.fit).toBeNull();
+    }
 
-    const rejectedScored = toCandidateApplicationResponse(
-      makeAppRow({
-        status: 'REJECTED',
-        aiStatus: 'DONE',
-        matchScore: 62,
-        matchResult: {
-          missingRequiredSkills: ['kubernetes'],
-          missingNiceToHaveSkills: ['terraform'],
-          summary: 'internal recruiter summary',
-        },
-      }),
-    );
-    expect(rejectedScored.fit).toEqual({
-      level: 'MEDIUM',
-      missingRequiredSkills: ['kubernetes'],
-      missingNiceToHaveSkills: ['terraform'],
-    });
-    expect('summary' in rejectedScored).toBe(false);
-    expect('matchScore' in rejectedScored).toBe(false);
+    expect(
+      toCandidateApplicationResponse(
+        makeAppRow({ status: 'REJECTED', aiStatus: 'PENDING', matchScore: 80 }),
+      ).fit,
+    ).toBeNull();
+    expect(
+      toCandidateApplicationResponse(
+        makeAppRow({ status: 'REJECTED', aiStatus: 'FAILED', matchScore: 80 }),
+      ).fit,
+    ).toBeNull();
+    expect(
+      toCandidateApplicationResponse(
+        makeAppRow({ status: 'REJECTED', aiStatus: 'DONE', matchScore: null }),
+      ).fit,
+    ).toBeNull();
+
+    const boundaries: Array<[number, 'HIGH' | 'MEDIUM' | 'LOW']> = [
+      [100, 'HIGH'],
+      [75, 'HIGH'],
+      [74, 'MEDIUM'],
+      [50, 'MEDIUM'],
+      [49, 'LOW'],
+      [0, 'LOW'],
+    ];
+    for (const [score, expectedLevel] of boundaries) {
+      const res = toCandidateApplicationResponse(
+        makeAppRow({
+          status: 'REJECTED',
+          aiStatus: 'DONE',
+          matchScore: score,
+          matchResult: {
+            missingRequiredSkills: ['kubernetes'],
+            missingNiceToHaveSkills: ['terraform'],
+            matchedSkills: ['typescript'],
+            strengths: ['strong backend'],
+            gaps: ['no k8s'],
+            subScores: { skills: 60, experience: 65, education: 70, level: 60 },
+            summary: 'internal recruiter summary',
+          },
+        }),
+      );
+      expect(res.fit).toEqual({
+        level: expectedLevel,
+        missingRequiredSkills: ['kubernetes'],
+        missingNiceToHaveSkills: ['terraform'],
+      });
+      for (const forbidden of [
+        'matchScore',
+        'aiStatus',
+        'aiError',
+        'subScores',
+        'strengths',
+        'gaps',
+        'matchedSkills',
+        'summary',
+      ]) {
+        expect(forbidden in res).toBe(false);
+        expect(res.fit && forbidden in res.fit).toBe(false);
+      }
+    }
   });
 
   describe('rescoreApplication (S5-03)', () => {

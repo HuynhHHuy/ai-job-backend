@@ -188,4 +188,133 @@ describe.runIf(
     expect(secondWithdraw.body.code).toBe('INVALID_STATUS_TRANSITION');
     expect(secondWithdraw.body.meta.currentStatus).toBe('WITHDRAWN');
   });
+
+  it('supports recruiter ranking, detail, open, status transitions, bulk-reject, and candidate fit feedback (S5-04..S5-07)', async () => {
+    const recruiterToken = await register('RECRUITER');
+    const candidate1Token = await register('CANDIDATE');
+    const candidate2Token = await register('CANDIDATE');
+    const jobId = await createPublishedJob(recruiterToken);
+    const cv1Id = await uploadCv(candidate1Token);
+    const cv2Id = await uploadCv(candidate2Token);
+
+    const app1Res = await request(http)
+      .post(`/api/v1/jobs/${jobId}/applications`)
+      .set('Authorization', `Bearer ${candidate1Token}`)
+      .send({ cvId: cv1Id })
+      .expect(201);
+    const app2Res = await request(http)
+      .post(`/api/v1/jobs/${jobId}/applications`)
+      .set('Authorization', `Bearer ${candidate2Token}`)
+      .send({ cvId: cv2Id })
+      .expect(201);
+
+    const app1Id = app1Res.body.id as string;
+    const app2Id = app2Res.body.id as string;
+
+    // Simulate AI scoring completed on app1 (score 72 -> MEDIUM) while app2 remains PENDING
+    await prisma.application.update({
+      where: { id: app1Id },
+      data: {
+        aiStatus: 'DONE',
+        matchScore: 72,
+        matchResult: {
+          subScores: { skills: 70, experience: 75, education: 70, level: 72 },
+          strengths: ['Kinh nghiệm Node.js tốt'],
+          gaps: ['Thiếu Docker'],
+          matchedSkills: ['nodejs'],
+          missingRequiredSkills: ['docker'],
+          missingNiceToHaveSkills: ['redis'],
+          summary: 'Ứng viên phù hợp mức khá',
+          promptVersion: 'match-v1',
+          jobContentHash: 'stale-hash',
+        },
+      },
+    });
+
+    // 1. Recruiter list: scored app1 ranks before unscored app2; minScore excludes unscored
+    const listAll = await request(http)
+      .get(`/api/v1/jobs/${jobId}/applications`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .expect(200);
+    expect(listAll.body.data.map((a: { id: string }) => a.id)).toEqual([
+      app1Id,
+      app2Id,
+    ]);
+
+    const listFiltered = await request(http)
+      .get(`/api/v1/jobs/${jobId}/applications?minScore=50&maxScore=80`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .expect(200);
+    expect(listFiltered.body.meta.total).toBe(1);
+    expect(listFiltered.body.data[0].id).toBe(app1Id);
+
+    // 2. GET detail is read-only (status stays SUBMITTED)
+    const detailBefore = await request(http)
+      .get(`/api/v1/applications/${app1Id}`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .expect(200);
+    expect(detailBefore.body.status).toBe('SUBMITTED');
+    expect(detailBefore.body.match.score).toBe(72);
+    expect(detailBefore.body.match.isStale).toBe(true);
+    expect(detailBefore.body.allowedTransitions).toEqual(['REJECTED']);
+
+    // 3. POST open transitions SUBMITTED -> REVIEWING idempotently
+    const opened = await request(http)
+      .post(`/api/v1/applications/${app1Id}/open`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .expect(200);
+    expect(opened.body.status).toBe('REVIEWING');
+
+    // 4. PATCH status REVIEWING -> SHORTLISTED, and verify invalid SUBMITTED -> HIRED jump -> 422
+    const shortlisted = await request(http)
+      .patch(`/api/v1/applications/${app1Id}/status`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .send({ status: 'SHORTLISTED' })
+      .expect(200);
+    expect(shortlisted.body.status).toBe('SHORTLISTED');
+
+    const invalidJump = await request(http)
+      .patch(`/api/v1/applications/${app2Id}/status`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .send({ status: 'HIRED' })
+      .expect(422);
+    expect(invalidJump.body.code).toBe('INVALID_STATUS_TRANSITION');
+    expect(invalidJump.body.meta.currentStatus).toBe('SUBMITTED');
+
+    // 5. Bulk-reject app1 & app2 + unknown UUID
+    const unknownId = '01955555-5555-7555-8555-555555555599';
+    const bulkRes = await request(http)
+      .post(`/api/v1/jobs/${jobId}/applications/bulk-reject`)
+      .set('Authorization', `Bearer ${recruiterToken}`)
+      .send({ applicationIds: [app1Id, app2Id, unknownId] })
+      .expect(200);
+    expect(bulkRes.body.rejected).toEqual([app1Id, app2Id]);
+    expect(bulkRes.body.skipped).toEqual([
+      { id: unknownId, reason: 'NOT_IN_JOB', status: null },
+    ]);
+
+    // 6. Candidate 1 GET /me/applications sees fit MEDIUM + missing skills, never raw score/aiStatus
+    const cand1Apps = await request(http)
+      .get('/api/v1/me/applications')
+      .set('Authorization', `Bearer ${candidate1Token}`)
+      .expect(200);
+    const c1App = cand1Apps.body.data[0];
+    expect(c1App.status).toBe('REJECTED');
+    expect(c1App.fit).toEqual({
+      level: 'MEDIUM',
+      missingRequiredSkills: ['docker'],
+      missingNiceToHaveSkills: ['redis'],
+    });
+    expect(c1App.matchScore).toBeUndefined();
+    expect(c1App.aiStatus).toBeUndefined();
+    expect(c1App.summary).toBeUndefined();
+
+    // Candidate 2 was unscored when rejected -> fit is null
+    const cand2Apps = await request(http)
+      .get('/api/v1/me/applications')
+      .set('Authorization', `Bearer ${candidate2Token}`)
+      .expect(200);
+    expect(cand2Apps.body.data[0].status).toBe('REJECTED');
+    expect(cand2Apps.body.data[0].fit).toBeNull();
+  });
 });
