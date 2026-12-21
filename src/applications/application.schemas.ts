@@ -213,6 +213,44 @@ export type ChangeApplicationStatusBody = z.infer<
   typeof changeApplicationStatusBodySchema
 >;
 
+/** Body of `POST /jobs/:jobId/applications/bulk-reject` (APP-06 AC1). */
+export const bulkRejectBodySchema = z
+  .strictObject({
+    applicationIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(100)
+      .refine(
+        (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+        {
+          message: 'Danh sách applicationIds không được trùng lặp',
+        },
+      ),
+  })
+  .meta({ id: 'BulkRejectBody' });
+
+export type BulkRejectBody = z.infer<typeof bulkRejectBodySchema>;
+
+export const bulkRejectSkippedReasonSchema = z.enum([
+  'FINAL_STATUS',
+  'NOT_IN_JOB',
+]);
+
+export const bulkRejectResponseSchema = z
+  .object({
+    rejected: z.array(z.uuid()),
+    skipped: z.array(
+      z.object({
+        id: z.uuid(),
+        reason: bulkRejectSkippedReasonSchema,
+        status: applicationStatusSchema.nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'BulkRejectResponse' });
+
+export type BulkRejectResponse = z.infer<typeof bulkRejectResponseSchema>;
+
 /** BR-05 recruiter status transition matrix (api-spec.md section 3.7). */
 export const ALLOWED_RECRUITER_TRANSITIONS: Record<
   ApplicationStatus,

@@ -29,6 +29,17 @@ export type ChangeStatusResult =
   | { ok: false; reason: 'NOT_FOUND' }
   | { ok: false; reason: 'INVALID_STATUS'; currentStatus: ApplicationStatus };
 
+export type BulkRejectSingleResult =
+  | {
+      ok: true;
+      candidateEmail: string;
+      candidateName: string;
+      jobTitle: string;
+      companyName: string;
+    }
+  | { ok: false; reason: 'NOT_IN_JOB'; status: null }
+  | { ok: false; reason: 'FINAL_STATUS'; status: ApplicationStatus };
+
 const RECRUITER_APPLICATION_ITEM_SELECT = {
   id: true,
   status: true,
@@ -673,6 +684,67 @@ export class ApplicationsRepository {
         candidateName: candidate.fullName,
         jobTitle: job.title,
         companyName: job.company.name,
+      };
+    });
+  }
+
+  /**
+   * APP-06 AC2: rejects a single application belonging to `jobId` inside its
+   * own transaction with row lock (`FOR UPDATE`), recording history.
+   */
+  rejectSingleInJob(input: {
+    id: string;
+    jobId: string;
+    recruiterId: string;
+  }): Promise<BulkRejectSingleResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ status: ApplicationStatus }[]>`
+        SELECT status
+        FROM applications
+        WHERE id = ${input.id}::uuid
+          AND job_id = ${input.jobId}::uuid
+        FOR UPDATE
+      `;
+      const existing = locked[0];
+      if (!existing) {
+        return { ok: false, reason: 'NOT_IN_JOB', status: null };
+      }
+
+      if (!ALLOWED_RECRUITER_TRANSITIONS[existing.status].includes('REJECTED')) {
+        return { ok: false, reason: 'FINAL_STATUS', status: existing.status };
+      }
+
+      const updated = await tx.application.update({
+        where: { id: input.id },
+        data: { status: 'REJECTED' },
+        select: {
+          id: true,
+          candidate: { select: { email: true, fullName: true } },
+          job: {
+            select: {
+              title: true,
+              company: { select: { name: true } },
+            },
+          },
+        },
+      });
+
+      await tx.applicationStatusHistory.create({
+        data: {
+          applicationId: updated.id,
+          fromStatus: existing.status,
+          toStatus: 'REJECTED',
+          changedById: input.recruiterId,
+        },
+        select: { id: true },
+      });
+
+      return {
+        ok: true,
+        candidateEmail: updated.candidate.email,
+        candidateName: updated.candidate.fullName,
+        jobTitle: updated.job.title,
+        companyName: updated.job.company.name,
       };
     });
   }

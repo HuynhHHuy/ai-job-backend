@@ -18,6 +18,8 @@ import {
   toCandidateApplicationResponse,
   toRecruiterApplicationDetail,
   toRecruiterApplicationItem,
+  type BulkRejectBody,
+  type BulkRejectResponse,
   type CandidateApplicationListResponse,
   type CandidateApplicationResponse,
   type ChangeApplicationStatusBody,
@@ -270,6 +272,49 @@ export class ApplicationsService {
     });
 
     return toRecruiterApplicationItem(result.application);
+  }
+
+  /**
+   * APP-06 / UC-17 A5: rejects up to 100 applications of a recruiter-owned job,
+   * each in its own transaction with history + NOTI-03 email; skips final or
+   * non-matching IDs without leaking applications of other jobs.
+   */
+  async bulkRejectApplications(
+    recruiterId: string,
+    jobId: string,
+    body: BulkRejectBody,
+  ): Promise<BulkRejectResponse> {
+    const company = await this.companies.findByOwnerId(recruiterId);
+    if (!company || !(await this.applications.ownsJob(jobId, company.id))) {
+      throw ApplicationsErrors.jobNotFound();
+    }
+
+    const rejected: string[] = [];
+    const skipped: BulkRejectResponse['skipped'] = [];
+
+    for (const id of body.applicationIds) {
+      const outcome = await this.applications.rejectSingleInJob({
+        id,
+        jobId,
+        recruiterId,
+      });
+      if (!outcome.ok) {
+        skipped.push({ id, reason: outcome.reason, status: outcome.status });
+        continue;
+      }
+
+      rejected.push(id);
+      await this.notifications.enqueueApplicationStatusChanged({
+        applicationId: id,
+        jobTitle: outcome.jobTitle,
+        companyName: outcome.companyName,
+        candidateEmail: outcome.candidateEmail,
+        candidateName: outcome.candidateName,
+        newStatus: 'REJECTED',
+      });
+    }
+
+    return { rejected, skipped };
   }
 
   /**

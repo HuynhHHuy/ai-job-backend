@@ -9,6 +9,7 @@ import type { StorageService } from '../storage/storage.service.js';
 import type { ApplicationScoreJobData } from './application-score.processor.js';
 import {
   ALLOWED_RECRUITER_TRANSITIONS,
+  bulkRejectBodySchema,
   changeApplicationStatusBodySchema,
   jobApplicationsQuerySchema,
   toCandidateApplicationResponse,
@@ -78,6 +79,7 @@ function makeService() {
     openForCompany: vi.fn<ApplicationsRepository['openForCompany']>(),
     changeStatusForCompany:
       vi.fn<ApplicationsRepository['changeStatusForCompany']>(),
+    rejectSingleInJob: vi.fn<ApplicationsRepository['rejectSingleInJob']>(),
   };
   const companies = {
     findByOwnerId: vi.fn<CompaniesRepository['findByOwnerId']>(),
@@ -901,6 +903,147 @@ describe('ApplicationsService', () => {
         status: 404,
         code: 'APPLICATION_NOT_FOUND',
       });
+    });
+  });
+
+  describe('bulkRejectApplications (S5-06)', () => {
+    const APP_ID_2 = '01955555-5555-7555-8555-555555555511';
+    const APP_ID_3 = '01955555-5555-7555-8555-555555555512';
+
+    it('validates bulkRejectBodySchema (1..100 unique UUIDs)', () => {
+      expect(bulkRejectBodySchema.safeParse({ applicationIds: [] }).success).toBe(
+        false,
+      );
+      expect(
+        bulkRejectBodySchema.safeParse({ applicationIds: [APP_ID, APP_ID] })
+          .success,
+      ).toBe(false);
+      expect(
+        bulkRejectBodySchema.safeParse({
+          applicationIds: [APP_ID.toLowerCase(), APP_ID.toUpperCase()],
+        }).success,
+      ).toBe(false);
+      expect(
+        bulkRejectBodySchema.safeParse({
+          applicationIds: Array.from(
+            { length: 100 },
+            (_, i) =>
+              `01955555-5555-7555-8555-${String(i).padStart(12, '0')}`,
+          ),
+        }).success,
+      ).toBe(true);
+      expect(
+        bulkRejectBodySchema.safeParse({
+          applicationIds: Array.from(
+            { length: 101 },
+            (_, i) =>
+              `01955555-5555-7555-8555-${String(i).padStart(12, '0')}`,
+          ),
+        }).success,
+      ).toBe(false);
+      expect(
+        bulkRejectBodySchema.safeParse({ applicationIds: [APP_ID, APP_ID_2] })
+          .success,
+      ).toBe(true);
+    });
+
+    it('throws 404 JOB_NOT_FOUND when recruiter has no company or does not own the job', async () => {
+      const { service, companies, repo } = makeService();
+      companies.findByOwnerId.mockResolvedValueOnce(null);
+
+      await expect(
+        service.bulkRejectApplications(RECRUITER_ID, JOB_ID, {
+          applicationIds: [APP_ID],
+        }),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'JOB_NOT_FOUND',
+      });
+      expect(repo.ownsJob).not.toHaveBeenCalled();
+
+      companies.findByOwnerId.mockResolvedValueOnce({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValueOnce(false);
+
+      await expect(
+        service.bulkRejectApplications(RECRUITER_ID, JOB_ID, {
+          applicationIds: [APP_ID],
+        }),
+      ).rejects.toMatchObject<Partial<AppError>>({
+        status: 404,
+        code: 'JOB_NOT_FOUND',
+      });
+    });
+
+    it('rejects active applications, skips final/not-in-job, and sends NOTI-03 only for rejected', async () => {
+      const { service, companies, repo, notifications } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(true);
+      repo.rejectSingleInJob
+        .mockResolvedValueOnce({
+          ok: true,
+          candidateEmail: 'a@example.com',
+          candidateName: 'Nguyễn Văn A',
+          jobTitle: 'Backend Engineer',
+          companyName: 'Acme VN',
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          reason: 'FINAL_STATUS',
+          status: 'HIRED',
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          reason: 'NOT_IN_JOB',
+          status: null,
+        });
+
+      const res = await service.bulkRejectApplications(RECRUITER_ID, JOB_ID, {
+        applicationIds: [APP_ID, APP_ID_2, APP_ID_3],
+      });
+
+      expect(res).toEqual({
+        rejected: [APP_ID],
+        skipped: [
+          { id: APP_ID_2, reason: 'FINAL_STATUS', status: 'HIRED' },
+          { id: APP_ID_3, reason: 'NOT_IN_JOB', status: null },
+        ],
+      });
+      expect(
+        notifications.enqueueApplicationStatusChanged,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        notifications.enqueueApplicationStatusChanged,
+      ).toHaveBeenCalledWith({
+        applicationId: APP_ID,
+        jobTitle: 'Backend Engineer',
+        companyName: 'Acme VN',
+        candidateEmail: 'a@example.com',
+        candidateName: 'Nguyễn Văn A',
+        newStatus: 'REJECTED',
+      });
+    });
+
+    it('returns 200 with empty rejected array and 0 emails when all items are skipped', async () => {
+      const { service, companies, repo, notifications } = makeService();
+      companies.findByOwnerId.mockResolvedValue({ id: COMPANY_ID } as never);
+      repo.ownsJob.mockResolvedValue(true);
+      repo.rejectSingleInJob.mockResolvedValueOnce({
+        ok: false,
+        reason: 'FINAL_STATUS',
+        status: 'REJECTED',
+      });
+
+      const res = await service.bulkRejectApplications(RECRUITER_ID, JOB_ID, {
+        applicationIds: [APP_ID],
+      });
+
+      expect(res).toEqual({
+        rejected: [],
+        skipped: [{ id: APP_ID, reason: 'FINAL_STATUS', status: 'REJECTED' }],
+      });
+      expect(
+        notifications.enqueueApplicationStatusChanged,
+      ).not.toHaveBeenCalled();
     });
   });
 });
