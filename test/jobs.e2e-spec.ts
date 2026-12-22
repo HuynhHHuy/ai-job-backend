@@ -371,6 +371,25 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
             hash: 'stale',
           });
         expect(saved).toBe(false);
+
+        await request(http)
+          .patch(`/api/v1/jobs/${id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ title: 'Backend Junior NodeJS' })
+          .expect(200);
+        const read = () =>
+          prisma.job.findUniqueOrThrow({
+            where: { id },
+            select: { embeddingModel: true, embeddingHash: true },
+          });
+        expect(await read()).toEqual({
+          embeddingModel: null,
+          embeddingHash: null,
+        });
+        await processor.process(queued as Job<JobEmbedJobData>);
+        const again = await read();
+        expect(again.embeddingModel).toMatch(/@768$/);
+        expect(again.embeddingHash).not.toBe(row?.hash);
       });
     });
 
