@@ -2,7 +2,9 @@ import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { parseDateOnly, todayVn } from '../common/date-vn.js';
 import type { CvParseJobData } from '../cvs/cv-parse.processor.js';
+import type { JobEmbedJobData } from '../jobs/job-embed.processor.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -20,6 +22,12 @@ export const AI_CACHE_RETENTION_MS = 90 * 24 * 60 * 60 * 1_000;
 /** Grace period before deleting expired/revoked refresh tokens: 7 days. */
 export const REFRESH_TOKEN_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
 export const RECOVERY_BATCH_SIZE = 100;
+/**
+ * Jobs without an embedding retried per tick. Each is tried once an hour, so an
+ * AI outage costs at most this many calls per hour of the daily limit (NFR-17).
+ * shortcut: this many jobs that always fail would hold back the rest, rotate them if that ever happens.
+ */
+export const EMBED_RECOVERY_BATCH_SIZE = 20;
 
 const STUCK_FAILED_MESSAGE_VI =
   'Quá thời gian xử lý CV nhiều lần. Bạn có thể thử phân tích lại.';
@@ -28,6 +36,7 @@ export interface MaintenanceSummary {
   recoveredProcessingCvs: number;
   failedStuckCvs: number;
   requeuedPendingCvs: number;
+  requeuedJobEmbeds: number;
   deletedRefreshTokens: number;
   deletedAiCache: number;
 }
@@ -36,7 +45,8 @@ export interface MaintenanceSummary {
  * Periodic maintenance processor (S4-06, NFR-04, NFR-05, ADR-013):
  * 1. Recovers stuck `PROCESSING` CVs (> 10 min) up to `MAX_STUCK_RECOVERIES` times, then marks `FAILED`.
  * 2. Re-enqueues orphaned `PENDING` CVs (> 2 min) acting as a lightweight outbox.
- * 3. Deletes expired/revoked `refresh_tokens` (> 7 days) and old `ai_cache` (> 90 days).
+ * 3. Re-enqueues public jobs without an up-to-date embedding (AI-03 AC1).
+ * 4. Deletes expired/revoked `refresh_tokens` (> 7 days) and old `ai_cache` (> 90 days).
  */
 @Processor(QUEUE_NAMES.MAINTENANCE)
 export class MaintenanceProcessor extends WorkerHost implements OnModuleInit {
@@ -48,6 +58,8 @@ export class MaintenanceProcessor extends WorkerHost implements OnModuleInit {
     private readonly maintenanceQueue: Queue,
     @InjectQueue(QUEUE_NAMES.CV_PARSE)
     private readonly cvParseQueue: Queue<CvParseJobData>,
+    @InjectQueue(QUEUE_NAMES.JOB_EMBED)
+    private readonly jobEmbedQueue: Queue<JobEmbedJobData>,
     @Inject(REDIS) private readonly redis: Redis,
   ) {
     super();
@@ -159,7 +171,14 @@ export class MaintenanceProcessor extends WorkerHost implements OnModuleInit {
       }
     }
 
-    // 3. Delete expired/revoked refresh_tokens and 90-day-old ai_cache rows
+    // 3. Re-enqueue jobs whose embedding never succeeded (enqueue failed, AI
+    // down, daily limit) or that opened before embeddings existed
+    const requeuedJobEmbeds = await this.requeueMissingEmbeddings(
+      now,
+      pendingCutoff,
+    );
+
+    // 4. Delete expired/revoked refresh_tokens and 90-day-old ai_cache rows
     const [deletedTokens, deletedCache] = await Promise.all([
       this.prisma.refreshToken.deleteMany({
         where: {
@@ -178,6 +197,7 @@ export class MaintenanceProcessor extends WorkerHost implements OnModuleInit {
       recoveredProcessingCvs,
       failedStuckCvs,
       requeuedPendingCvs,
+      requeuedJobEmbeds,
       deletedRefreshTokens: deletedTokens.count,
       deletedAiCache: deletedCache.count,
     };
@@ -186,6 +206,7 @@ export class MaintenanceProcessor extends WorkerHost implements OnModuleInit {
       summary.recoveredProcessingCvs > 0 ||
       summary.failedStuckCvs > 0 ||
       summary.requeuedPendingCvs > 0 ||
+      summary.requeuedJobEmbeds > 0 ||
       summary.deletedRefreshTokens > 0 ||
       summary.deletedAiCache > 0
     ) {
@@ -193,6 +214,43 @@ export class MaintenanceProcessor extends WorkerHost implements OnModuleInit {
     }
 
     return summary;
+  }
+
+  private async requeueMissingEmbeddings(
+    now: Date,
+    updatedBefore: Date,
+  ): Promise<number> {
+    const jobs = await this.prisma.job.findMany({
+      where: {
+        status: 'OPEN',
+        deletedAt: null,
+        hiddenAt: null,
+        deadline: { gte: parseDateOnly(todayVn(now)) },
+        embeddingModel: null,
+        updatedAt: { lt: updatedBefore },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: EMBED_RECOVERY_BATCH_SIZE,
+      select: { id: true },
+    });
+    const hourBucket = String(Math.floor(now.getTime() / 3_600_000));
+    let requeued = 0;
+    for (const { id } of jobs) {
+      try {
+        await this.jobEmbedQueue.add(
+          'embed-job',
+          { jobId: id },
+          { jobId: buildJobId('embed', id, 'rec', hourBucket), attempts: 1 },
+        );
+        requeued += 1;
+      } catch (error) {
+        this.logger.warn(
+          { err: error, jobId: id },
+          'Failed to re-enqueue job-embed during maintenance',
+        );
+      }
+    }
+    return requeued;
   }
 
   private async incrementStuckCount(cvId: string): Promise<number> {

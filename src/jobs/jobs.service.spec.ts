@@ -284,6 +284,9 @@ describe('JobsService', () => {
       });
       await service.updateJob(USER_ID, JOB_ID, { location: 'Hà Nội' });
       expect(embedQueue.add).not.toHaveBeenCalled();
+      expect(jobsRepo.updateForCompany.mock.lastCall?.[3]).toEqual({
+        location: 'Hà Nội',
+      });
 
       jobsRepo.updateForCompany.mockResolvedValue({
         ...open,
@@ -295,6 +298,11 @@ describe('JobsService', () => {
         { jobId: JOB_ID },
         { jobId: `embed-${JOB_ID}-${NOW.getTime()}` },
       );
+      expect(jobsRepo.updateForCompany.mock.lastCall?.[3]).toEqual({
+        title: 'Tên mới',
+        embeddingModel: null,
+        embeddingHash: null,
+      });
     });
 
     it('waits for publish or reopen when the edited job is not OPEN', async () => {
@@ -534,7 +542,7 @@ describe('JobsService', () => {
         JOB_ID,
         COMPANY_ID,
         makeJobRow().updatedAt,
-        { title: 'Tiêu đề mới' },
+        expect.objectContaining({ title: 'Tiêu đề mới' }),
       );
 
       // Concurrent soft-delete during delete returns 404 JOB_NOT_FOUND.

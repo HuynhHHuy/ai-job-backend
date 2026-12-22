@@ -158,7 +158,7 @@ interface AiProvider {
 | `job-embed` | Tin chuyển `OPEN` hoặc sửa nội dung | `embed` nội dung tin → lưu `embedding` | 3 lần |
 | `cv-suggest` | Ứng viên xin gợi ý (AI-04) | `suggestCvEdits` → lưu `cv_suggestions` | 3 lần |
 | `email` | Các sự kiện NOTI | Render template → gửi | 5 lần |
-| `maintenance` | Job lặp (repeatable) | Dọn bản ghi AI kẹt, token hết hạn, cache cũ | Mỗi 5 phút / mỗi ngày |
+| `maintenance` | Job lặp (repeatable) | Dọn bản ghi AI kẹt, token hết hạn, cache cũ; đẩy lại `job-embed` cho tin `OPEN` chưa có embedding (tối đa 20 tin mỗi lượt, mỗi tin 1 lần/giờ) | Mỗi 5 phút / mỗi ngày |
 
 Nguyên tắc:
 - **Job id cố định** theo thực thể (ví dụ `score-{application_id}`, `parse-{cv_id}`) để không xếp trùng một việc hai lần trong lúc job còn chờ hoặc đang chạy. Không dùng dấu `:` trong id (BullMQ dùng nó làm dấu phân cách key). Các queue AI đặt `removeOnComplete: true` và `removeOnFail: true` để lần chấm lại hoặc parse lại sau đó thêm được job cùng id; lịch sử chạy đã có ở `ai_calls` và log.

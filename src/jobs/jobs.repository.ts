@@ -61,6 +61,9 @@ export interface UpdateJobData {
   salaryMax?: number | null;
   currency?: string;
   deadline?: Date;
+  /** Null marks the stored vector as out of date (see `updateJob`). */
+  embeddingModel?: null;
+  embeddingHash?: null;
 }
 
 /** Embedded content plus what decides whether to embed it (AI-03 AC1). */

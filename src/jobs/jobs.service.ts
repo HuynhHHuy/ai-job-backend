@@ -214,6 +214,16 @@ export class JobsService {
       }
     }
 
+    const contentChanged =
+      computeJobContentHash({ ...existing, ...updateData }) !==
+      computeJobContentHash(existing);
+    if (contentChanged) {
+      // Same write as the edit: search skips the old vector at once, and
+      // maintenance finds the job if the enqueue or the AI call fails.
+      updateData.embeddingModel = null;
+      updateData.embeddingHash = null;
+    }
+
     const updated = await this.jobs.updateForCompany(
       existing.id,
       existing.companyId,
@@ -227,10 +237,7 @@ export class JobsService {
       );
       throw stillThere ? JobsErrors.jobModified() : JobsErrors.jobNotFound();
     }
-    if (
-      updated.status === 'OPEN' &&
-      computeJobContentHash(updated) !== computeJobContentHash(existing)
-    ) {
+    if (contentChanged && updated.status === 'OPEN') {
       await this.enqueueEmbedding(updated);
     }
     const counts = await this.jobs.getApplicationCounts([updated.id]);
@@ -397,7 +404,7 @@ export class JobsService {
 
   /**
    * Embeds in the background (AI-03 AC1). A failed enqueue must not fail the
-   * request: the job stays findable by keyword.
+   * request: the job stays findable by keyword and maintenance retries.
    */
   private async enqueueEmbedding(job: JobRow): Promise<void> {
     try {
