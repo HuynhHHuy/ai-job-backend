@@ -196,7 +196,7 @@ Là nhà tuyển dụng, tôi muốn mỗi đơn có điểm phù hợp 0–100 
 
 **AI-03 · Tìm việc theo ngữ nghĩa** · Must · Sprint 6
 Là ứng viên hoặc khách, tôi muốn tìm việc bằng câu mô tả tự nhiên (ví dụ "backend NodeJS cho người mới, làm remote"); là ứng viên, tôi muốn tìm theo CV của mình.
-- AC0: Khách chưa đăng nhập dùng được tìm theo mô tả, giới hạn 20 lần/giờ mỗi IP; vượt thì trả kết quả tìm từ khoá kèm `fallback: true` (không trả `429`). "Việc hợp với CV" chỉ dành cho ứng viên. *(Q1)*
+- AC0: Khách chưa đăng nhập dùng được tìm theo mô tả, giới hạn 20 lần/giờ mỗi IP; vượt thì trả kết quả tìm từ khoá kèm `fallback: true` (không trả `429`). Người đã đăng nhập: 20 câu khác nhau/giờ mỗi người, vượt thì xử lý như khách. "Việc hợp với CV" chỉ dành cho ứng viên. *(Q1)*
 - AC1: Embedding của tin được tạo nền khi tin chuyển `OPEN` hoặc khi sửa nội dung.
 - AC2: Kết quả xếp theo độ tương đồng, kết hợp được với bộ lọc của JOB-05.
 - AC3: "Việc hợp với CV của tôi": dùng embedding CV mặc định, trả 20 tin phù hợp nhất.
@@ -263,7 +263,7 @@ Là admin, tôi muốn xem số người dùng, số tin, số đơn, số lư�
 | NFR-06 | Bảo mật | Mật khẩu hash bằng argon2id; JWT ký bằng secret ≥ 32 byte lấy từ biến môi trường | Review code, test |
 | NFR-07 | Bảo mật | Validate mọi input ở API; chống SQL injection qua ORM/query có tham số | Test e2e với input xấu |
 | NFR-08 | Bảo mật | Không commit secret; `.env` nằm trong `.gitignore`; CI có bước quét secret | CI |
-| NFR-09 | Bảo mật | Rate limit: đăng nhập (AUTH-02 AC4), API chung 100 request/phút mỗi IP, tìm theo mô tả của khách 20 lần/giờ mỗi IP (AI-03 AC0), gợi ý sửa CV (AI-04 AC2), chấm lại (AI-02 AC3), chấm lại tất cả (JOB-03 AC6), parse lại CV (AI-01 AC4) | Test e2e |
+| NFR-09 | Bảo mật | Rate limit: đăng nhập (AUTH-02 AC4), API chung 100 request/phút mỗi IP, tìm theo mô tả của khách 20 lần/giờ mỗi IP và của người đăng nhập 20 câu khác nhau/giờ mỗi người (AI-03 AC0), gợi ý sửa CV (AI-04 AC2), chấm lại (AI-02 AC3), chấm lại tất cả (JOB-03 AC6), parse lại CV (AI-01 AC4) | Test e2e |
 | NFR-10 | Bảo mật | HTTPS cho web và API; CORS chỉ cho phép origin frontend (kèm `credentials` cho cookie); header bảo mật cơ bản (helmet); endpoint dùng cookie (refresh, đăng xuất) kiểm tra header `Origin` để chống CSRF | Kiểm tra response header; test e2e |
 | NFR-11 | Riêng tư | CV chỉ ứng viên đó và recruiter của tin đã nhận đơn được xem; link tải file hết hạn sau 15 phút; mọi dữ liệu gửi cho LLM (kể cả text CV khi parse) đã che email và số điện thoại | Test phân quyền; unit test hàm che dữ liệu; review prompt |
 | NFR-12 | Quan sát | Log JSON có cấu trúc (pino) kèm request id; `/health` (liveness, không kiểm tra phụ thuộc) và `/health/ready` kiểm tra DB, Redis, storage | Gọi hai endpoint; xem log |
