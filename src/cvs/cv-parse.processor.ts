@@ -26,6 +26,14 @@ export interface CvParseJobData {
 const GENERIC_PARSE_ERROR_VI =
   'Không thể phân tích CV lúc này. Bạn có thể thử phân tích lại.';
 
+function isRetryableError(error: unknown): boolean {
+  return !(error instanceof AiProviderError) || error.retryable;
+}
+
+function isFinalAttempt(job: Job): boolean {
+  return job.attemptsMade + 1 >= (job.opts?.attempts ?? 1);
+}
+
 /** Builds PII-free embedding text from parsed CV fields (erd.md section 5). */
 export function buildCvEmbeddingText(parsed: CvParseLlmOutput): string {
   const parts: string[] = [];
@@ -105,19 +113,14 @@ export class CvParseProcessor extends WorkerHost {
         phone: extracted.contact.phone,
       };
 
-      const embeddingText = buildCvEmbeddingText(llmParsed);
-      const embedded = await this.ai.embed({
-        text: embeddingText,
-        userId: claimed.candidateId,
-        bypassCache: Boolean(job.data.force),
-      });
+      const embedding = await this.embedOrGiveUp(job, claimed, llmParsed);
 
       const updated = await this.cvs.markParseDone({
         id: claimed.id,
         rawText: extracted.text,
         parsed: mergedParsed,
-        embedding: embedded.vector,
-        embeddingModel: embedded.model,
+        embedding,
+        embeddingModel: embedding && this.ai.embeddingModel,
       });
       if (!updated) {
         return;
@@ -153,12 +156,8 @@ export class CvParseProcessor extends WorkerHost {
         );
       }
     } catch (error) {
-      const maxAttempts = job.opts?.attempts ?? 1;
-      const isFinalAttempt = job.attemptsMade + 1 >= maxAttempts;
-      const isRetryable =
-        !(error instanceof AiProviderError) || error.retryable;
-
-      if (isRetryable && !isFinalAttempt) {
+      const isRetryable = isRetryableError(error);
+      if (isRetryable && !isFinalAttempt(job)) {
         await this.cvs.resetToPendingForRetry(claimed.id);
         throw error;
       }
@@ -178,6 +177,34 @@ export class CvParseProcessor extends WorkerHost {
         );
       }
       throw error;
+    }
+  }
+  /**
+   * Embeds the parsed CV (S6-05, AI-03 AC3). Retries like the parse itself, but
+   * once retries are used up the parse is kept without a vector: scoring needs
+   * only `parsed`, and matching jobs answers CV_NOT_PARSED without a vector.
+   */
+  private async embedOrGiveUp(
+    job: Job<CvParseJobData>,
+    cv: { id: string; candidateId: string },
+    parsed: CvParseLlmOutput,
+  ): Promise<number[] | null> {
+    try {
+      const { vector } = await this.ai.embed({
+        text: buildCvEmbeddingText(parsed),
+        userId: cv.candidateId,
+        bypassCache: Boolean(job.data.force),
+      });
+      return vector;
+    } catch (error) {
+      if (isRetryableError(error) && !isFinalAttempt(job)) {
+        throw error;
+      }
+      this.logger.warn(
+        { err: error, cvId: cv.id },
+        'CV stored without embedding',
+      );
+      return null;
     }
   }
 }

@@ -221,15 +221,15 @@ export class CvsRepository {
     return rows[0] ?? null;
   }
 
-  /** Persists parsed CV JSON, raw text, and 768-dim pgvector embedding. Returns true if updated. */
+  /** Persists parsed CV JSON, raw text, and 768-dim pgvector embedding (null if embedding failed). Returns true if updated. */
   async markParseDone(input: {
     id: string;
     rawText: string;
     parsed: Record<string, unknown>;
-    embedding: number[];
-    embeddingModel: string;
+    embedding: number[] | null;
+    embeddingModel: string | null;
   }): Promise<boolean> {
-    const vectorLiteral = `[${input.embedding.join(',')}]`;
+    const vectorLiteral = input.embedding && `[${input.embedding.join(',')}]`;
     const affected = await this.prisma.$executeRaw`
       UPDATE "cvs"
       SET "raw_text" = ${input.rawText},

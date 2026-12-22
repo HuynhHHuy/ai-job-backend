@@ -183,7 +183,7 @@ Một phần việc BA và S0 đã làm sớm từ 04/12 (design, repo, CI, requ
 | S6-02 | Frontend: danh sách ứng viên (lọc, chọn nhiều để loại); cảnh báo khi sửa tin đã có đơn + nút "Chấm lại tất cả" | FE | APP-04, APP-06, JOB-03 AC6 | 3 | S5-04, S5-06 |
 | S6-03 | Frontend: chi tiết đơn — điểm thành phần, đổi trạng thái, xác nhận trước khi `HIRED`, nút Trước / Sau | FE | APP-05, AI-02 | 3 | S5-05 |
 | S6-04 | ~~Processor `job-embed` khi tin `OPEN`/sửa nội dung (`gemini-embedding-001`, 768 chiều, chuẩn hoá L2, lưu `embedding_model`); bỏ qua nếu `embedding_hash` trùng~~ **Xong 22/12** | BE | AI-03 AC1 | 2.5 | S4-03 |
-| S6-05 | Embedding CV trong luồng parse | BE | AI-03 AC3 | 1 | S4-05 |
+| S6-05 | ~~Embedding CV trong luồng parse~~ **Xong 22/12** | BE | AI-03 AC3 | 1 | S4-05 |
 | S6-06 | Index HNSW; truy vấn semantic kết hợp bộ lọc | BE | AI-03 AC2 | 3 | S6-04 |
 | | | | **Tổng** | **16.5** | |
 
