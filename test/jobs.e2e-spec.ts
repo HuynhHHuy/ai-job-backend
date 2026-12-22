@@ -4,7 +4,6 @@ import { Test } from '@nestjs/testing';
 import type { Job, Queue } from 'bullmq';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { AiModule } from '../src/ai/ai.module.js';
 import { AiService } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { parseDateOnly, todayVn } from '../src/common/date-vn.js';
@@ -31,7 +30,7 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
 
     beforeAll(async () => {
       const moduleRef = await Test.createTestingModule({
-        imports: [AppModule, AiModule],
+        imports: [AppModule],
       }).compile();
 
       app = moduleRef.createNestApplication<NestExpressApplication<App>>();

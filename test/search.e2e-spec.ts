@@ -2,9 +2,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { AiService } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { parseDateOnly, todayVn } from '../src/common/date-vn.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { MAX_SEMANTIC_QUERIES } from '../src/search/search.service.js';
 import { setupApp } from '../src/setup-app.js';
 
 const PASSWORD = 'matkhau123';
@@ -377,6 +379,120 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           .set('Authorization', 'Bearer bad')
           .expect(401);
         expect(badAuth.body).toMatchObject({ code: 'UNAUTHENTICATED' });
+      });
+    });
+
+    describe('GET /api/v1/search/jobs?mode=semantic (S6-06, AI-03)', () => {
+      it('ranks matching jobs by similarity, applies filters, and pages past ef_search', async () => {
+        const q = 'thực tập sinh làm máy chủ';
+        const recruiter = await createRecruiterWithCompany('Công ty Ngữ Nghĩa');
+        const candidate = await registerToken('CANDIDATE');
+        const ai = app.get(AiService, { strict: false });
+        const { vector } = await ai.embed({ text: q });
+
+        const location = 'Huế';
+        const near = await createJob(recruiter, { location });
+        const far = await createJob(recruiter, { location });
+        const farIntern = await createJob(recruiter, {
+          location,
+          level: 'INTERN',
+        });
+        const otherModel = await createJob(recruiter, { location });
+        await createJob(recruiter, { location }); // No vector yet.
+        const setVector = (id: string, sign: number, model: string) =>
+          prisma.$executeRaw`
+            UPDATE jobs
+            SET embedding = ${`[${vector.map((v) => v * sign).join(',')}]`}::vector,
+                embedding_model = ${model}
+            WHERE id = ${id}::uuid`;
+        await setVector(near, 1, ai.embeddingModel);
+        await setVector(far, -1, ai.embeddingModel);
+        await setVector(farIntern, -1, ai.embeddingModel);
+        await setVector(otherModel, 1, 'other@768');
+
+        // 60 closer jobs elsewhere: more than ef_search (40) before the filter.
+        await prisma.$executeRaw`
+          INSERT INTO jobs (id, company_id, created_by, title, description, requirements,
+            required_skills, location, work_mode, level, deadline, status,
+            published_at, updated_at, embedding, embedding_model)
+          SELECT gen_random_uuid(), company_id, created_by, title, description, requirements,
+            required_skills, 'Cần Thơ', work_mode, level, deadline, status,
+            published_at, updated_at, embedding, embedding_model
+          FROM jobs, generate_series(1, 60) WHERE id = ${near}::uuid`;
+
+        const search = async (
+          query: Record<string, string | number>,
+          token?: string,
+        ) => {
+          const req = request(http)
+            .get('/api/v1/search/jobs')
+            .query({ mode: 'semantic', q, ...query });
+          if (token) void req.set('Authorization', `Bearer ${token}`);
+          const res = await req.expect(200);
+          const body = res.body as {
+            data: { id: string }[];
+            meta: Record<string, unknown>;
+          };
+          return { ids: body.data.map((job) => job.id), meta: body.meta };
+        };
+
+        const ranked = await search({ location }, candidate);
+        expect(ranked.meta).toMatchObject({
+          mode: 'semantic',
+          fallback: false,
+          total: 3,
+        });
+        expect(ranked.ids).toEqual([near, ...[far, farIntern].toSorted()]);
+
+        const interns = await search({ location, level: 'INTERN' }, candidate);
+        expect(interns.ids).toEqual([farIntern]);
+
+        const lastPage = await search({ pageSize: 20, page: 4 }, candidate);
+        expect(lastPage.meta).toMatchObject({ total: 63 });
+        expect(lastPage.ids).toHaveLength(3);
+
+        // Same scan forced through the HNSW index: small tables are read in sequence otherwise.
+        const viaIndex = await prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+          await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
+          await tx.$executeRaw`SET LOCAL enable_sort = off`;
+          await tx.$executeRaw`SELECT set_config('hnsw.iterative_scan', 'strict_order', true)`;
+          const literal = `[${vector.join(',')}]`;
+          const plan = await tx.$queryRaw<Record<string, string>[]>`
+            EXPLAIN SELECT id FROM jobs
+            WHERE status = 'OPEN' AND deleted_at IS NULL AND hidden_at IS NULL
+              AND location = ${location}
+            ORDER BY embedding <=> ${literal}::vector, id LIMIT 20`;
+          const rows = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM jobs
+            WHERE status = 'OPEN' AND deleted_at IS NULL AND hidden_at IS NULL
+              AND location = ${location}
+              AND embedding_model = ${ai.embeddingModel}
+            ORDER BY embedding <=> ${literal}::vector, id LIMIT 20`;
+          return { plan: JSON.stringify(plan), ids: rows.map((r) => r.id) };
+        });
+        expect(viaIndex.plan).toContain('jobs_public_embedding_idx');
+        expect(viaIndex.ids).toEqual(ranked.ids);
+
+        // 20 different queries an hour per user; repeating one stays free.
+        const other = await registerToken('CANDIDATE');
+        const modes = await Promise.all(
+          Array.from({ length: MAX_SEMANTIC_QUERIES + 5 }, async (_, i) => {
+            const res = await search({ location, q: `việc số ${i}` }, other);
+            return { i, mode: res.meta['mode'] };
+          }),
+        );
+        const semantic = modes.filter((m) => m.mode === 'semantic');
+        expect(semantic).toHaveLength(MAX_SEMANTIC_QUERIES);
+        const repeated = await search(
+          { location, q: `việc số ${semantic[0]?.i}`, page: 2 },
+          other,
+        );
+        expect(repeated.meta).toMatchObject({ mode: 'semantic' });
+
+        // Guests get keyword results until S7-01 adds their limit.
+        const guest = await search({ location });
+        expect(guest.meta).toMatchObject({ mode: 'keyword', fallback: true });
       });
     });
   },

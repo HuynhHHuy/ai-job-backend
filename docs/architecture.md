@@ -266,7 +266,7 @@ sequenceDiagram
 2. `AiService.embed(query)`: tra cache trước; timeout 3 giây; có ghi `ai_calls` và tính vào giới hạn ngày.
 3. Một câu SQL: lọc bằng điều kiện thường (tin hiển thị, địa điểm, cấp bậc, lương), sắp xếp bằng `embedding <=> $query` (cosine), giới hạn theo trang.
 4. **Dự phòng:** embedding lỗi, quá 3 giây hoặc hết giới hạn ngày → trả kết quả tìm theo từ khoá kèm cờ `fallback: true` (AI-03 AC4). Tin chưa có embedding vẫn xuất hiện trong kết quả từ khoá.
-5. **Khách chưa đăng nhập** dùng được (AI-03 AC0): endpoint là `@Public()`; trước bước 2 kiểm tra bộ đếm Redis 20 lần/giờ theo IP, vượt thì bỏ bước 2–3 và trả luôn kết quả từ khoá kèm `fallback: true`. Ứng viên đã đăng nhập chỉ chịu giới hạn chung.
+5. **Khách chưa đăng nhập** dùng được (AI-03 AC0): endpoint là `@Public()`; trước bước 2 kiểm tra bộ đếm Redis 20 lần/giờ theo IP, vượt thì bỏ bước 2–3 và trả luôn kết quả từ khoá kèm `fallback: true`. Người đã đăng nhập: 20 câu khác nhau mỗi giờ, để một tài khoản không dùng hết giới hạn LLM ngày.
 
 "Việc hợp với CV của tôi" dùng sẵn embedding của CV mặc định, không gọi LLM.
 
