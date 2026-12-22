@@ -5,6 +5,10 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import {
+  OptionalUser,
+  type AuthUser,
+} from '../auth/decorators/current-user.decorator.js';
 import { OptionalAuth } from '../auth/decorators/optional-auth.decorator.js';
 import {
   jobLevelSchema,
@@ -73,7 +77,8 @@ export class SearchController {
   @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED' })
   searchJobs(
     @Query({ schema: searchJobsQuerySchema }) query: SearchJobsQuery,
+    @OptionalUser() user: AuthUser | undefined,
   ): Promise<SearchJobsResponse> {
-    return this.search.searchJobs(query);
+    return this.search.searchJobs(query, user?.id);
   }
 }

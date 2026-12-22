@@ -1,3 +1,4 @@
+import type { AiService } from '../ai/ai.service.js';
 import { parseDateOnly } from '../common/date-vn.js';
 import { escapeLike, type SearchRepository } from './search.repository.js';
 import { searchJobsQuerySchema, type JobCardRow } from './search.schemas.js';
@@ -56,14 +57,26 @@ describe('searchJobsQuerySchema (JOB-05)', () => {
 });
 
 describe('SearchService', () => {
-  let repo: { searchKeyword: ReturnType<typeof vi.fn> };
+  let repo: {
+    searchKeyword: ReturnType<typeof vi.fn>;
+    searchSemantic: ReturnType<typeof vi.fn>;
+  };
+  let ai: { embeddingModel: string; embed: ReturnType<typeof vi.fn> };
   let service: SearchService;
 
   beforeEach(() => {
     repo = {
       searchKeyword: vi.fn().mockResolvedValue({ rows: [ROW], total: 1 }),
+      searchSemantic: vi.fn().mockResolvedValue({ rows: [ROW], total: 1 }),
     };
-    service = new SearchService(repo as unknown as SearchRepository);
+    ai = {
+      embeddingModel: 'fake@768',
+      embed: vi.fn().mockResolvedValue({ vector: [1, 0] }),
+    };
+    service = new SearchService(
+      repo as unknown as SearchRepository,
+      ai as unknown as AiService,
+    );
   });
 
   it('defaults page=1, pageSize=20, sort=newest, mode=keyword, fallback=false', async () => {
@@ -114,7 +127,33 @@ describe('SearchService', () => {
     });
   });
 
-  it('falls back to keyword with fallback=true for mode=semantic with q, and fallback=false when q is empty', async () => {
+  it('ranks by meaning for a signed-in user, falls back when embedding fails (AI-03 AC2, AC4)', async () => {
+    const query = {
+      mode: 'semantic' as const,
+      q: 'việc backend cho người mới',
+      level: 'FRESHER' as const,
+    };
+    const ranked = await service.searchJobs(query, 'user-1');
+    expect(ai.embed).toHaveBeenCalledWith({
+      text: query.q,
+      userId: 'user-1',
+      timeoutMs: 3_000,
+    });
+    expect(repo.searchSemantic).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vector: [1, 0],
+        embeddingModel: 'fake@768',
+        level: 'FRESHER',
+      }),
+    );
+    expect(ranked.meta).toMatchObject({ mode: 'semantic', fallback: false });
+
+    ai.embed.mockRejectedValue(new Error('timeout'));
+    const failed = await service.searchJobs(query, 'user-1');
+    expect(failed.meta).toMatchObject({ mode: 'keyword', fallback: true });
+  });
+
+  it('falls back to keyword with fallback=true for a guest with q (until S7-01), and fallback=false when q is empty', async () => {
     const withQuery = await service.searchJobs({
       mode: 'semantic',
       q: 'backend nodejs',
@@ -124,6 +163,8 @@ describe('SearchService', () => {
     expect(repo.searchKeyword).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: 'newest' }),
     );
+
+    expect(ai.embed).not.toHaveBeenCalled();
 
     const withoutQuery = await service.searchJobs({ mode: 'semantic', q: '' });
     expect(withoutQuery.meta).toMatchObject({

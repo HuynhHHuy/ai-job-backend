@@ -1,4 +1,5 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { AiService } from '../ai/ai.service.js';
 import { todayVn } from '../common/date-vn.js';
 import { AppError, type ErrorDetail } from '../common/errors/app-error.js';
 import { SearchRepository } from './search.repository.js';
@@ -10,17 +11,26 @@ import {
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 20;
+/** AI-03 AC4. */
+const QUERY_EMBED_TIMEOUT_MS = 3_000;
 
 /**
- * Public job search (JOB-05, api-spec.md section 3.5).
- * Semantic search is added in S6-06 / S7-01; until then `mode=semantic` with
- * a non-empty query falls back to keyword with `fallback: true`.
+ * Public job search by keyword (JOB-05) or meaning (AI-03), api-spec.md
+ * section 3.5.
  */
 @Injectable()
 export class SearchService {
-  constructor(private readonly search: SearchRepository) {}
+  private readonly logger = new Logger(SearchService.name);
 
-  async searchJobs(query: SearchJobsQuery): Promise<SearchJobsResponse> {
+  constructor(
+    private readonly search: SearchRepository,
+    private readonly ai: AiService,
+  ) {}
+
+  async searchJobs(
+    query: SearchJobsQuery,
+    userId?: string,
+  ): Promise<SearchJobsResponse> {
     const requestedMode = query.mode ?? 'keyword';
     const q = query.q && query.q.length > 0 ? query.q : undefined;
     const location =
@@ -55,22 +65,32 @@ export class SearchService {
       );
     }
 
-    // UC-06 A2: empty `q` always lists like keyword without fallback.
-    // Non-empty `mode=semantic` falls back to keyword until S6-06 / S7-01.
-    const fallback = requestedMode === 'semantic' && q !== undefined;
-
-    const { rows, total } = await this.search.searchKeyword({
+    const filters = {
       todayVn: todayVn(),
-      q,
       location,
       workMode: query.workMode,
       level: query.level,
       salaryMin: query.salaryMin,
       salaryMax: query.salaryMax,
-      sort: fallback ? 'newest' : sort,
       page,
       pageSize,
-    });
+    };
+
+    // UC-06 A2: empty `q` always lists like keyword without fallback.
+    const wantsSemantic = requestedMode === 'semantic' && q !== undefined;
+    const vector = wantsSemantic ? await this.embedQuery(q, userId) : null;
+
+    const { rows, total } = vector
+      ? await this.search.searchSemantic({
+          ...filters,
+          vector,
+          embeddingModel: this.ai.embeddingModel,
+        })
+      : await this.search.searchKeyword({
+          ...filters,
+          q,
+          sort: wantsSemantic ? 'newest' : sort,
+        });
 
     return {
       data: rows.map(toJobCard),
@@ -78,9 +98,35 @@ export class SearchService {
         page,
         pageSize,
         total,
-        mode: 'keyword',
-        fallback,
+        mode: vector ? 'semantic' : 'keyword',
+        fallback: wantsSemantic && !vector,
       },
     };
+  }
+
+  /** The query's vector, or null to fall back to keyword (AI-03 AC4). */
+  private async embedQuery(
+    q: string,
+    userId: string | undefined,
+  ): Promise<number[] | null> {
+    // Guests stay on keyword until S7-01 adds their 20/hour limit: without it
+    // anyone could spend the daily AI quota.
+    if (!userId) {
+      return null;
+    }
+    try {
+      const { vector } = await this.ai.embed({
+        text: q,
+        userId,
+        timeoutMs: QUERY_EMBED_TIMEOUT_MS,
+      });
+      return vector;
+    } catch (error) {
+      this.logger.warn(
+        { err: error },
+        'Query embedding failed; falling back to keyword search',
+      );
+      return null;
+    }
   }
 }

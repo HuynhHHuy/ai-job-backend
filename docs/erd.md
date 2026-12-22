@@ -252,7 +252,7 @@ Index:
 - `(company_id, status)` cho danh sách tin của recruiter.
 - Partial index `(published_at DESC) WHERE status = 'OPEN' AND deleted_at IS NULL AND hidden_at IS NULL` cho trang tìm việc.
 - GIN `gin_trgm_ops` trên `title` và `description` (dùng được trực tiếp cho `ILIKE`), GIN trên `required_skills` và `nice_to_have_skills` cho tìm từ khoá (JOB-05 AC3). Index trên `description` khá lớn; đo lại ở S7-03 với 10.000 tin, nếu không đạt NFR-01 thì chuyển sang cột `tsvector` sinh tự động (cấu hình `simple` + `unaccent`) kèm GIN.
-- HNSW `embedding vector_cosine_ops` cho semantic search (AI-03).
+- Partial index HNSW `embedding vector_cosine_ops` `WHERE status = 'OPEN' AND deleted_at IS NULL AND hidden_at IS NULL` cho semantic search (AI-03). Truy vấn bật `hnsw.iterative_scan = strict_order`, vì HNSW mặc định chỉ trả `ef_search` (40) dòng trước khi lọc và phân trang.
 
 "Tin hiển thị với ứng viên" = `status = 'OPEN' AND deadline >= :today_vn AND deleted_at IS NULL AND hidden_at IS NULL`, trong đó `:today_vn` là ngày hiện tại theo `Asia/Ho_Chi_Minh`, tính ở backend và truyền vào query (không dùng `CURRENT_DATE` của DB vì DB chạy UTC).
 
