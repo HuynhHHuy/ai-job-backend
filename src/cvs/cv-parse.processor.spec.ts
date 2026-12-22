@@ -81,6 +81,7 @@ function makeHarness(pdfBuffer: Buffer) {
     getObject: vi.fn().mockResolvedValue(pdfBuffer),
   };
   const ai = {
+    embeddingModel: 'fake-embed-v1@768',
     runStructured: vi.fn().mockResolvedValue({
       data: LLM_OUTPUT,
       model: 'fake-llm-v1',
@@ -135,7 +136,7 @@ describe('CvParseProcessor (S4-05)', () => {
       expect.objectContaining({
         id: CLAIMED.id,
         embedding: [0.6, 0.8],
-        embeddingModel: 'fake-embed-v1',
+        embeddingModel: 'fake-embed-v1@768',
         parsed: expect.objectContaining({
           fullName: 'Nguyen Van An',
           email: 'an@example.vn',
@@ -205,6 +206,28 @@ describe('CvParseProcessor (S4-05)', () => {
       CLAIMED.id,
       'AI_FAILED',
       expect.any(String),
+    );
+  });
+
+  it('retries a failed embedding, then keeps the parse without a vector (S6-05)', async () => {
+    const pdf = makeMinimalPdf([
+      'Nguyen Van An - Senior Backend Engineer',
+      'Skills: NodeJS, PostgreSQL, TypeScript, Docker, Kubernetes',
+    ]);
+    const { processor, cvs, ai } = makeHarness(pdf);
+    ai.embed.mockRejectedValue(
+      new AiProviderError('AI_TIMEOUT', 'timeout', true),
+    );
+
+    await expect(
+      processor.process(makeJob({ cvId: CLAIMED.id }, 0, 3)),
+    ).rejects.toThrow('timeout');
+    expect(cvs.markParseDone).not.toHaveBeenCalled();
+
+    await processor.process(makeJob({ cvId: CLAIMED.id }, 2, 3));
+    expect(cvs.markParseFailed).not.toHaveBeenCalled();
+    expect(cvs.markParseDone).toHaveBeenCalledWith(
+      expect.objectContaining({ embedding: null, embeddingModel: null }),
     );
   });
 
