@@ -12,6 +12,8 @@ import { CvsErrors } from './cvs.errors.js';
 
 const uploadSinglePdf = multer({
   storage: multer.memoryStorage(),
+  // Browsers send the file name as UTF-8; multer assumes latin1.
+  defParamCharset: 'utf8',
   limits: {
     fileSize: MAX_CV_BYTES,
     files: 1,

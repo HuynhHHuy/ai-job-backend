@@ -113,6 +113,18 @@ describe.runIf(
       expect(missing.body).toMatchObject({ code: 'VALIDATION_ERROR' });
     });
 
+    it('keeps a Vietnamese file name (CV-01)', async () => {
+      const token = await registerToken('CANDIDATE');
+      const fileName = 'Hồ sơ Nguyễn Văn.pdf';
+
+      const res = await request(http)
+        .post('/api/v1/cvs')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', VALID_PDF, fileName)
+        .expect(201);
+      expect(res.body).toMatchObject({ fileName });
+    });
+
     it('marks first CV as default, enforces 5-CV limit, switches default, and isolates candidates', async () => {
       const candidateA = await registerToken('CANDIDATE');
       const candidateB = await registerToken('CANDIDATE');
