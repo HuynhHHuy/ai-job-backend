@@ -1,5 +1,7 @@
+import type { Queue } from 'bullmq';
 import { parseDateOnly, todayVn } from '../common/date-vn.js';
 import type { CompaniesRepository } from '../companies/companies.repository.js';
+import type { JobEmbedJobData } from './job-embed.processor.js';
 import { createJobSchema, type JobRow } from './job.schemas.js';
 import type { JobsRepository } from './jobs.repository.js';
 import { JobsService, normalizeSkills } from './jobs.service.js';
@@ -85,6 +87,7 @@ describe('JobsService', () => {
   let companiesRepo: {
     findByOwnerId: ReturnType<typeof vi.fn>;
   };
+  let embedQueue: { add: ReturnType<typeof vi.fn> };
   let service: JobsService;
 
   beforeEach(() => {
@@ -103,9 +106,11 @@ describe('JobsService', () => {
     companiesRepo = {
       findByOwnerId: vi.fn(),
     };
+    embedQueue = { add: vi.fn().mockResolvedValue(undefined) };
     service = new JobsService(
       jobsRepo as unknown as JobsRepository,
       companiesRepo as unknown as CompaniesRepository,
+      embedQueue as unknown as Queue<JobEmbedJobData>,
     );
   });
 
@@ -261,6 +266,59 @@ describe('JobsService', () => {
 
       expect(res.id).toBe(JOB_ID);
       expect(res.scoredApplicationCount).toBe(0);
+    });
+  });
+
+  describe('background embedding (AI-03 AC1)', () => {
+    const open = makeJobRow({ status: 'OPEN' });
+
+    beforeEach(() => {
+      companiesRepo.findByOwnerId.mockResolvedValue({ id: COMPANY_ID });
+      jobsRepo.findByIdForCompany.mockResolvedValue(open);
+    });
+
+    it('enqueues when an OPEN job changes embedded content, not other fields', async () => {
+      jobsRepo.updateForCompany.mockResolvedValue({
+        ...open,
+        location: 'Hà Nội',
+      });
+      await service.updateJob(USER_ID, JOB_ID, { location: 'Hà Nội' });
+      expect(embedQueue.add).not.toHaveBeenCalled();
+
+      jobsRepo.updateForCompany.mockResolvedValue({
+        ...open,
+        title: 'Tên mới',
+      });
+      await service.updateJob(USER_ID, JOB_ID, { title: 'Tên mới' });
+      expect(embedQueue.add).toHaveBeenCalledWith(
+        'embed-job',
+        { jobId: JOB_ID },
+        { jobId: `embed-${JOB_ID}-${NOW.getTime()}` },
+      );
+    });
+
+    it('waits for publish or reopen when the edited job is not OPEN', async () => {
+      const closed = makeJobRow({ status: 'CLOSED' });
+      jobsRepo.findByIdForCompany.mockResolvedValue(closed);
+      jobsRepo.updateForCompany.mockResolvedValue({
+        ...closed,
+        title: 'Tên mới',
+      });
+      await service.updateJob(USER_ID, JOB_ID, { title: 'Tên mới' });
+      expect(embedQueue.add).not.toHaveBeenCalled();
+
+      jobsRepo.updateStatusForCompany.mockResolvedValue(open);
+      await service.reopenJob(USER_ID, JOB_ID);
+      expect(embedQueue.add).toHaveBeenCalledOnce();
+    });
+
+    it('still publishes when the queue is down', async () => {
+      jobsRepo.findByIdForCompany.mockResolvedValue(makeJobRow());
+      jobsRepo.updateStatusForCompany.mockResolvedValue(open);
+      embedQueue.add.mockRejectedValue(new Error('redis down'));
+      await expect(service.publishJob(USER_ID, JOB_ID)).resolves.toMatchObject({
+        status: 'OPEN',
+      });
     });
   });
 

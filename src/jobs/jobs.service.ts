@@ -1,13 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Queue } from 'bullmq';
+import { computeJobContentHash } from '../ai/prompts/application-match.prompt.js';
 import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 import { formatDateOnly, parseDateOnly, todayVn } from '../common/date-vn.js';
 import type { ErrorDetail } from '../common/errors/app-error.js';
 import { CompaniesRepository } from '../companies/companies.repository.js';
+import { buildJobId, QUEUE_NAMES } from '../queue/queue.constants.js';
+import type { JobEmbedJobData } from './job-embed.processor.js';
 import {
   toPublicJobDetailResponse,
   toRecruiterJobDetailResponse,
   toRecruiterJobResponse,
   type CreateJobBody,
+  type JobRow,
   type MyJobsQuery,
   type PublicJobDetailResponse,
   type RecruiterJobDetailResponse,
@@ -85,9 +91,13 @@ function validateJobInvariants(
  */
 @Injectable()
 export class JobsService {
+  private readonly logger = new Logger(JobsService.name);
+
   constructor(
     private readonly jobs: JobsRepository,
     private readonly companies: CompaniesRepository,
+    @InjectQueue(QUEUE_NAMES.JOB_EMBED)
+    private readonly embedQueue: Queue<JobEmbedJobData>,
   ) {}
 
   /** JOB-02: creates a new job in `DRAFT` status. */
@@ -217,12 +227,14 @@ export class JobsService {
       );
       throw stillThere ? JobsErrors.jobModified() : JobsErrors.jobNotFound();
     }
+    if (
+      updated.status === 'OPEN' &&
+      computeJobContentHash(updated) !== computeJobContentHash(existing)
+    ) {
+      await this.enqueueEmbedding(updated);
+    }
     const counts = await this.jobs.getApplicationCounts([updated.id]);
-    return toRecruiterJobDetailResponse(
-      updated,
-      counts.get(updated.id),
-      today,
-    );
+    return toRecruiterJobDetailResponse(updated, counts.get(updated.id), today);
   }
 
   /** JOB-04: lists recruiter's own jobs with total/new application counts and `isExpired`. */
@@ -310,6 +322,7 @@ export class JobsService {
     if (!updated) {
       throw await this.classifyTransitionConflict(job.id, job.companyId);
     }
+    await this.enqueueEmbedding(updated);
     const counts = await this.jobs.getApplicationCounts([updated.id]);
     return toRecruiterJobResponse(updated, counts.get(updated.id), today);
   }
@@ -361,6 +374,7 @@ export class JobsService {
     if (!updated) {
       throw await this.classifyTransitionConflict(job.id, job.companyId);
     }
+    await this.enqueueEmbedding(updated);
     const counts = await this.jobs.getApplicationCounts([updated.id]);
     return toRecruiterJobResponse(updated, counts.get(updated.id), today);
   }
@@ -378,6 +392,26 @@ export class JobsService {
     );
     if (!deleted) {
       throw JobsErrors.jobNotFound();
+    }
+  }
+
+  /**
+   * Embeds in the background (AI-03 AC1). A failed enqueue must not fail the
+   * request: the job stays findable by keyword.
+   */
+  private async enqueueEmbedding(job: JobRow): Promise<void> {
+    try {
+      await this.embedQueue.add(
+        'embed-job',
+        { jobId: job.id },
+        // One BullMQ job per version, so an edit is never dropped as a duplicate.
+        { jobId: buildJobId('embed', job.id, String(job.updatedAt.getTime())) },
+      );
+    } catch (error) {
+      this.logger.warn(
+        { err: error, jobId: job.id },
+        'Failed to enqueue job-embed',
+      );
     }
   }
 

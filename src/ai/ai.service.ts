@@ -73,6 +73,8 @@ export class AiService {
   private readonly defaultLlmModel: string;
   private readonly defaultEmbedModel: string;
   private readonly dailyLimit: number;
+  /** Stored next to each vector; only vectors with the same value are comparable (erd.md 3). */
+  readonly embeddingModel: string;
 
   constructor(
     @Inject(AI_PROVIDER) private readonly provider: AiProvider,
@@ -86,6 +88,7 @@ export class AiService {
     this.defaultEmbedModel = isGemini
       ? config.get('GEMINI_EMBED_MODEL', { infer: true })
       : 'fake-embed-v1';
+    this.embeddingModel = `${this.defaultEmbedModel}@${DEFAULT_EMBED_DIM}`;
     this.dailyLimit = config.get('AI_DAILY_LIMIT', { infer: true });
   }
 
