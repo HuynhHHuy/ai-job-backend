@@ -1,9 +1,19 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { getQueueToken } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
+import type { Job, Queue } from 'bullmq';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { AiModule } from '../src/ai/ai.module.js';
+import { AiService } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { parseDateOnly, todayVn } from '../src/common/date-vn.js';
+import {
+  JobEmbedProcessor,
+  type JobEmbedJobData,
+} from '../src/jobs/job-embed.processor.js';
+import { JobsRepository } from '../src/jobs/jobs.repository.js';
+import { QUEUE_NAMES } from '../src/queue/queue.constants.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { setupApp } from '../src/setup-app.js';
 
@@ -21,7 +31,7 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
 
     beforeAll(async () => {
       const moduleRef = await Test.createTestingModule({
-        imports: [AppModule],
+        imports: [AppModule, AiModule],
       }).compile();
 
       app = moduleRef.createNestApplication<NestExpressApplication<App>>();
@@ -312,6 +322,75 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
           .set('Authorization', `Bearer ${ownerToken}`)
           .expect(400);
         expect(badId.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+      });
+    });
+
+    describe('embedding (S6-04, AI-03 AC1)', () => {
+      it('queues a published job and stores a normalized vector without touching updatedAt', async () => {
+        const token = await createRecruiterWithCompany('Công ty Embedding');
+        const created = await request(http)
+          .post('/api/v1/jobs')
+          .set('Authorization', `Bearer ${token}`)
+          .send(baseJobPayload())
+          .expect(201);
+        const { id } = created.body as { id: string };
+        const published = await request(http)
+          .post(`/api/v1/jobs/${id}/publish`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        const { updatedAt } = published.body as { updatedAt: string };
+
+        const queue = app.get<Queue>(getQueueToken(QUEUE_NAMES.JOB_EMBED));
+        const queued = await queue.getJob(
+          `embed-${id}-${new Date(updatedAt).getTime()}`,
+        );
+        expect(queued?.data).toEqual({ jobId: id });
+
+        const processor = new JobEmbedProcessor(
+          app.get(JobsRepository, { strict: false }),
+          app.get(AiService, { strict: false }),
+        );
+        await processor.process(queued as Job<JobEmbedJobData>);
+
+        const [row] = await prisma.$queryRaw<
+          { norm: number; model: string; hash: string; updatedAt: Date }[]
+        >`SELECT vector_norm(embedding) AS norm, embedding_model AS model,
+                 embedding_hash AS hash, updated_at AS "updatedAt"
+          FROM jobs WHERE id = ${id}::uuid`;
+        expect(row?.norm).toBeCloseTo(1, 4);
+        expect(row?.model).toMatch(/@768$/);
+        expect(row?.hash).toMatch(/^[0-9a-f]{64}$/);
+        expect(row?.updatedAt.toISOString()).toBe(updatedAt);
+
+        const saved = await app
+          .get(JobsRepository, { strict: false })
+          .saveEmbedding({
+            id,
+            expectedUpdatedAt: new Date(0),
+            vector: Array.from({ length: 768 }, () => 0.5),
+            model: 'x@768',
+            hash: 'stale',
+          });
+        expect(saved).toBe(false);
+
+        await request(http)
+          .patch(`/api/v1/jobs/${id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ title: 'Backend Junior NodeJS' })
+          .expect(200);
+        const read = () =>
+          prisma.job.findUniqueOrThrow({
+            where: { id },
+            select: { embeddingModel: true, embeddingHash: true },
+          });
+        expect(await read()).toEqual({
+          embeddingModel: null,
+          embeddingHash: null,
+        });
+        await processor.process(queued as Job<JobEmbedJobData>);
+        const again = await read();
+        expect(again.embeddingModel).toMatch(/@768$/);
+        expect(again.embeddingHash).not.toBe(row?.hash);
       });
     });
 

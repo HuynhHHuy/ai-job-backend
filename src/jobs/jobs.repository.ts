@@ -61,7 +61,25 @@ export interface UpdateJobData {
   salaryMax?: number | null;
   currency?: string;
   deadline?: Date;
+  /** Null marks the stored vector as out of date (see `updateJob`). */
+  embeddingModel?: null;
+  embeddingHash?: null;
 }
+
+/** Embedded content plus what decides whether to embed it (AI-03 AC1). */
+const EMBED_COLUMNS = {
+  id: true,
+  title: true,
+  description: true,
+  requirements: true,
+  requiredSkills: true,
+  niceToHaveSkills: true,
+  workMode: true,
+  level: true,
+  embeddingModel: true,
+  embeddingHash: true,
+  updatedAt: true,
+} as const;
 
 /** Queries on `jobs`. Soft-deleted rows (`deleted_at IS NOT NULL`) are hidden. */
 @Injectable()
@@ -232,6 +250,36 @@ export class JobsRepository {
       select: JOB_COLUMNS,
     });
     return rows[0] ?? null;
+  }
+
+  /** An OPEN job to embed; null once closed or deleted (reopening embeds again). */
+  findOpenForEmbedding(id: string) {
+    return this.prisma.job.findFirst({
+      where: { id, status: 'OPEN', deletedAt: null },
+      select: EMBED_COLUMNS,
+    });
+  }
+
+  /**
+   * Stores the vector only if the job is still the version that was embedded.
+   * Leaves `updated_at` alone: it orders "my jobs" and guards edits.
+   */
+  async saveEmbedding(input: {
+    id: string;
+    expectedUpdatedAt: Date;
+    vector: number[];
+    model: string;
+    hash: string;
+  }): Promise<boolean> {
+    const affected = await this.prisma.$executeRaw`
+      UPDATE "jobs"
+      SET "embedding" = ${`[${input.vector.join(',')}]`}::vector,
+          "embedding_model" = ${input.model},
+          "embedding_hash" = ${input.hash}
+      WHERE "id" = ${input.id}::uuid
+        AND "updated_at" = ${input.expectedUpdatedAt}
+    `;
+    return affected > 0;
   }
 
   /** Atomic soft-delete guarded by owner company and `deleted_at IS NULL`. */
