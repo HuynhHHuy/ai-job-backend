@@ -245,7 +245,7 @@ Index: `(user_id)`, `(family_id)`. Bản ghi hết hạn quá 30 ngày được 
 | `hidden_at`, `hidden_reason` | | Admin gỡ tin (ADMIN-02) |
 | `deleted_at` | | Xoá mềm (JOB-03 AC3) |
 | `embedding` | `vector(768)`, null | Tạo nền khi `OPEN` hoặc sửa nội dung (AI-03 AC1) |
-| `embedding_model` | | Tên model + số chiều, ví dụ `gemini-embedding-001@768`; truy vấn chỉ so vector cùng model |
+| `embedding_model` | | Tên model + số chiều, ví dụ `gemini-embedding-001@768`; truy vấn chỉ so vector cùng model. `null` khi chưa embed hoặc nội dung vừa sửa, `maintenance` sẽ đẩy lại |
 | `embedding_hash` | | Hash nội dung đã embed; trùng thì bỏ qua |
 
 Index:
