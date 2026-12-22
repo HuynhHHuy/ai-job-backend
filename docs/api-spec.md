@@ -111,6 +111,7 @@ Số liệu lấy đúng từ architecture mục 7 và NFR-09.
 | Chung | 100 request/phút/IP, mọi endpoint trừ `/health*` | `@nestjs/throttler` lưu Redis | `429 RATE_LIMITED` |
 | Đăng nhập sai | 5 lần sai/15 phút theo IP + email; đăng nhập đúng thì xoá bộ đếm | Bộ đếm Redis | `429 TOO_MANY_LOGIN_ATTEMPTS` tới hết cửa sổ (AUTH-02 AC4) |
 | Khách tìm theo mô tả | 20 lần/giờ/IP | Bộ đếm Redis | **Không** `429`: trả kết quả từ khoá kèm `fallback: true` (AI-03 AC0) |
+| Người đăng nhập tìm theo mô tả | 20 câu khác nhau/giờ/người dùng; lặp lại câu cũ hoặc sang trang không tính | Tập hợp Redis | Như khách: từ khoá kèm `fallback: true`. Bảo vệ hạn mức LLM ngày dùng chung (NFR-17) |
 | Parse lại CV | 3 lần/CV/ngày | Bộ đếm Redis | `429 REPARSE_LIMIT_REACHED` (AI-01 AC4) |
 | Chấm lại một đơn | 3 lần/đơn/ngày | Bộ đếm Redis | `429 RESCORE_LIMIT_REACHED` (AI-02 AC3) |
 | Chấm lại tất cả | 1 lần/tin/ngày | Bộ đếm Redis | `429 RESCORE_ALL_LIMIT_REACHED` (JOB-03 AC6) |
@@ -495,7 +496,7 @@ type SearchJobsResponse = {
 Luồng `mode=semantic` (architecture 5.3):
 
 1. Khách (không có token): tăng bộ đếm 20 lần/giờ/IP; vượt → bỏ bước 2–3, trả kết quả `keyword` với cùng `q` và bộ lọc, `meta.mode = 'keyword'`, `meta.fallback = true` (AI-03 AC0). **Không** trả `429` nghiệp vụ.
-2. `AiService.embed(q)`: tra cache, timeout 3 giây, tính vào giới hạn LLM ngày.
+2. Người đăng nhập: quá 20 câu khác nhau trong một giờ → như trên. `AiService.embed(q)`: tra cache, timeout 3 giây, tính vào giới hạn LLM ngày.
 3. Một câu SQL: bộ lọc thường + sắp theo khoảng cách cosine, chỉ so tin có `embedding` cùng `embedding_model`. Không có ngưỡng tương đồng (xem OQ-19).
 4. Embedding lỗi, quá 3 giây hoặc hết giới hạn LLM ngày → kết quả `keyword`, `fallback: true` (AI-03 AC4). Tin chưa có embedding vẫn tìm được ở chế độ `keyword`.
 

@@ -1,3 +1,4 @@
+import type { Redis } from 'ioredis';
 import type { AiService } from '../ai/ai.service.js';
 import { parseDateOnly } from '../common/date-vn.js';
 import { escapeLike, type SearchRepository } from './search.repository.js';
@@ -62,6 +63,7 @@ describe('SearchService', () => {
     searchSemantic: ReturnType<typeof vi.fn>;
   };
   let ai: { embeddingModel: string; embed: ReturnType<typeof vi.fn> };
+  let redis: { eval: ReturnType<typeof vi.fn> };
   let service: SearchService;
 
   beforeEach(() => {
@@ -73,9 +75,11 @@ describe('SearchService', () => {
       embeddingModel: 'fake@768',
       embed: vi.fn().mockResolvedValue({ vector: [1, 0] }),
     };
+    redis = { eval: vi.fn().mockResolvedValue(1) };
     service = new SearchService(
       repo as unknown as SearchRepository,
       ai as unknown as AiService,
+      redis as unknown as Redis,
     );
   });
 
@@ -151,6 +155,19 @@ describe('SearchService', () => {
     ai.embed.mockRejectedValue(new Error('timeout'));
     const failed = await service.searchJobs(query, 'user-1');
     expect(failed.meta).toMatchObject({ mode: 'keyword', fallback: true });
+  });
+
+  it('spends no AI call over the user limit or while Redis is down', async () => {
+    const query = { mode: 'semantic' as const, q: 'việc backend' };
+    redis.eval.mockResolvedValueOnce(0);
+    const limited = await service.searchJobs(query, 'user-1');
+    redis.eval.mockRejectedValueOnce(new Error('redis down'));
+    const down = await service.searchJobs(query, 'user-1');
+
+    for (const res of [limited, down]) {
+      expect(res.meta).toMatchObject({ mode: 'keyword', fallback: true });
+    }
+    expect(ai.embed).not.toHaveBeenCalled();
   });
 
   it('falls back to keyword with fallback=true for a guest with q (until S7-01), and fallback=false when q is empty', async () => {

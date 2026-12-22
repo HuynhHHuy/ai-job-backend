@@ -6,6 +6,7 @@ import { AiService } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { parseDateOnly, todayVn } from '../src/common/date-vn.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { MAX_SEMANTIC_QUERIES } from '../src/search/search.service.js';
 import { setupApp } from '../src/setup-app.js';
 
 const PASSWORD = 'matkhau123';
@@ -472,6 +473,22 @@ describe.runIf(process.env.HAS_DATABASE && process.env.HAS_REDIS)(
         });
         expect(viaIndex.plan).toContain('jobs_public_embedding_idx');
         expect(viaIndex.ids).toEqual(ranked.ids);
+
+        // 20 different queries an hour per user; repeating one stays free.
+        const other = await registerToken('CANDIDATE');
+        const modes = await Promise.all(
+          Array.from({ length: MAX_SEMANTIC_QUERIES + 5 }, async (_, i) => {
+            const res = await search({ location, q: `việc số ${i}` }, other);
+            return { i, mode: res.meta['mode'] };
+          }),
+        );
+        const semantic = modes.filter((m) => m.mode === 'semantic');
+        expect(semantic).toHaveLength(MAX_SEMANTIC_QUERIES);
+        const repeated = await search(
+          { location, q: `việc số ${semantic[0]?.i}`, page: 2 },
+          other,
+        );
+        expect(repeated.meta).toMatchObject({ mode: 'semantic' });
 
         // Guests get keyword results until S7-01 adds their limit.
         const guest = await search({ location });
